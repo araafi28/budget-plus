@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Budget+</title>
+  <meta name="description" content="Budget+ · catatan keuangan pribadi syariah: catat transaksi, bagi pemasukan, siapkan dana darurat, hitung zakat, dan rencanakan pensiun. Data tersimpan di perangkatmu.">
+  <meta name="theme-color" content="#0e7c66">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Budget+">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="ikon/ikon.svg" type="image/svg+xml">
+  <link rel="icon" href="ikon/ikon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="ikon/ikon-180.png">
+  <link rel="preload" href="fonts/PlusJakartaSans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    // Pasang tema sebelum halaman tampil supaya tidak berkedip putih di mode gelap.
+    (function () {
+      var t = 'otomatis';
+      try { var d = JSON.parse(localStorage.getItem('budgetplus.data.v1') || 'null'); if (d && d.pengaturan && d.pengaturan.tema) t = d.pengaturan.tema; } catch (e) { /* abaikan */ }
+      if (t !== 'terang' && t !== 'gelap') t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'gelap' : 'terang';
+      document.documentElement.setAttribute('data-tema', t);
+    })();
+  </script>
+</head>
+<body>
+  <a class="lewati" href="#isi" data-aksi="ke-isi">Langsung ke isi</a>
+
+  <div class="kerangka">
+    <aside class="samping" aria-label="Menu utama">
+      <div class="merek"><span class="logo" aria-hidden="true">B+</span><strong>Budget+</strong>
+        <button type="button" class="tombol-ikon" data-aksi="ganti-tema" data-label-tema aria-label="Ganti ke mode gelap" title="Ganti mode terang atau gelap"><span data-ikon="tema"></span></button>
+      </div>
+      <nav aria-label="Menu">
+        <a href="#/beranda" data-nav="m-beranda"><span data-ikon="beranda"></span>Beranda</a>
+        <a href="#/catat" data-nav="m-catat"><span data-ikon="catat"></span>Catat</a>
+        <a href="#/riwayat" data-nav="m-riwayat"><span data-ikon="dokumen"></span>Riwayat</a>
+        <a href="#/ringkasan" data-nav="m-ringkasan"><span data-ikon="grafik"></span>Ringkasan</a>
+        <a href="#/auto-catat" data-nav="m-auto"><span data-ikon="ulang"></span>Auto Catat</a>
+        <span class="kelompok-menu">Budget</span>
+        <a href="#/budget?tab=arus-kas" data-nav="m-arus"><span data-ikon="dompet"></span>Arus kas</a>
+        <a href="#/budget?tab=alokasi" data-nav="m-alokasi"><span data-ikon="budget"></span>Alokasi</a>
+        <a href="#/budget?tab=dana-darurat" data-nav="m-darurat"><span data-ikon="perisai"></span>Dana darurat</a>
+        <span class="kelompok-menu">Syariah dan masa depan</span>
+        <a href="#/zakat" data-nav="m-zakat"><span data-ikon="zakat"></span>Zakat</a>
+        <a href="#/pensiun" data-nav="m-pensiun"><span data-ikon="celengan"></span>Pensiun</a>
+        <span class="kelompok-menu">Lainnya</span>
+        <a href="#/split-bill" data-nav="m-split"><span data-ikon="struk"></span>Split bill</a>
+        <a href="#/academy" data-nav="m-academy"><span data-ikon="buku"></span>Academy</a>
+        <a href="#/premium" data-nav="m-premium"><span data-ikon="mahkota"></span>Premium</a>
+        <a href="#/pengaturan" data-nav="m-pengaturan"><span data-ikon="pengaturan"></span>Pengaturan</a>
+        <a href="#/privasi" data-nav="m-privasi"><span data-ikon="gembok"></span>Privasi</a>
+        <a href="#/acuan" data-nav="m-acuan"><span data-ikon="info"></span>Sumber acuan</a>
+      </nav>
+    </aside>
+
+    <div class="utama">
+      <header class="bilah-atas" id="bilahAtas" hidden></header>
+      <main id="isi" tabindex="-1">
+        <noscript>
+          <div class="kartu" style="margin-top:24px">
+            <h1>Budget+ butuh JavaScript</h1>
+            <p class="redup" style="margin-top:8px">Nyalakan JavaScript di pengaturan browser, lalu muat ulang halaman ini. Disarankan memakai Chrome terbaru di komputer atau HP.</p>
+          </div>
+        </noscript>
+      </main>
+    </div>
+  </div>
+
+  <nav class="nav-bawah" aria-label="Navigasi utama">
+    <a href="#/beranda" data-nav="beranda"><span class="ikon-nav" data-ikon="beranda"></span><span>Beranda</span></a>
+    <a href="#/catat" data-nav="catat"><span class="ikon-nav" data-ikon="catat"></span><span>Catat</span></a>
+    <a href="#/budget" data-nav="budget"><span class="ikon-nav" data-ikon="budget"></span><span>Budget</span></a>
+    <a href="#/zakat" data-nav="zakat"><span class="ikon-nav" data-ikon="zakat"></span><span>Zakat</span></a>
+    <a href="#/lainnya" data-nav="lainnya"><span class="ikon-nav" data-ikon="lainnya"></span><span>Lainnya</span></a>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="dialog"></dialog>
+  <input type="file" id="berkasPulih" accept=".json,application/json" data-ganti="berkas-pulih" hidden>
+
+  <script src="js/parameter.js"></script>
+  <script src="js/hitung.js"></script>
+  <script src="js/ikon.js"></script>
+  <script src="js/academy.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/halaman-1.js"></script>
+  <script src="js/halaman-2.js"></script>
+  <script>BP.mulai();</script>
+</body>
+</html>

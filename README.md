@@ -1,0 +1,98 @@
+# Budget+ · aplikasi web
+
+Prototipe aplikasi pencatat keuangan pribadi berbasis syariah. Isinya sama dengan prototipe Figma bagian A sampai E: catat transaksi, Auto Catat, arus kas, alokasi 70/15/10/5, dana darurat, zakat (penghasilan, simpanan, fitrah), simulasi pensiun, split bill, dan Academy berbentuk kartu cerita.
+
+Aplikasi ini berupa berkas statis (HTML, CSS, JavaScript) tanpa server dan tanpa akun. Semua catatan tersimpan di browser perangkat yang dipakai.
+
+**Buka aplikasinya:** https://araafi28.github.io/budget-plus/
+
+**Pasang sebagai aplikasi:**
+- Chrome Android: buka tautan di atas, ketuk menu ⋮ lalu *Instal aplikasi* atau *Tambahkan ke layar utama*.
+- iPhone (Safari): ketuk tombol Bagikan lalu *Tambah ke Layar Utama*.
+- Chrome komputer: klik ikon pasang (layar dengan panah) di ujung kanan kolom alamat, lalu *Instal*.
+
+## Cara membuka
+
+### Di komputer
+
+Cara tercepat: klik dua kali `index.html`, lalu pilih Chrome. Semua fitur jalan. Bedanya hanya huruf: bila dibuka langsung dari berkas, Chrome memakai huruf bawaan sistem, bukan Plus Jakarta Sans.
+
+Untuk tampilan persis seperti di HP, jalankan server kecil di folder ini lalu buka alamatnya di Chrome:
+
+```
+python -m http.server 8000
+```
+
+Lalu buka `http://localhost:8000`.
+
+### Di HP (Chrome Android atau iPhone)
+
+HP butuh alamat web, jadi folder ini perlu diunggah ke hosting statis gratis. Dua pilihan yang mudah:
+
+**GitHub Pages**
+1. Buat repositori publik baru di github.com, misalnya `budget-plus`.
+2. Pilih *Add file → Upload files*, lalu seret seluruh isi folder ini (bukan foldernya). Klik *Commit changes*.
+3. Buka *Settings → Pages*. Di *Branch* pilih `main` dan folder `/ (root)`, lalu *Save*.
+4. Tunggu 1 sampai 2 menit. Alamatnya muncul di halaman yang sama, misalnya `https://namakamu.github.io/budget-plus/`.
+
+**Netlify Drop**
+1. Buka app.netlify.com/drop dan masuk dengan akun gratis.
+2. Seret folder ini ke halaman tersebut. Alamat web langsung jadi.
+
+Setelah terbuka di Chrome HP, pilih menu ⋮ lalu *Tambahkan ke layar utama*. Budget+ akan tampil seperti aplikasi biasa dan tetap bisa dibuka saat sinyal hilang.
+
+## Cara pakai singkat
+
+- **Pindah tab dengan geser.** Di HP, geser jari ke kiri atau ke kanan untuk pindah antara Beranda, Catat, Budget, Zakat, dan Lainnya. Di komputer, pakai menu samping.
+- **Memasukkan angka.** Di HP, nominal diketik lewat papan angka Budget+ (keyboard bawaan tidak muncul agar layar tidak tertutup). Tekan lama tombol hapus untuk mengosongkan. Di komputer, langsung ketik angka; titik ribuan muncul sendiri dan Enter menyimpan.
+- **Isian Catat tidak hilang.** Bila sedang mengisi Catat lalu menggeser ke tab lain, isianmu tetap ada saat kembali (sampai halaman dimuat ulang).
+- **Mode terang dan gelap.** Tombol bulan-matahari di Beranda atau di menu samping. Pilihan lain ada di *Pengaturan → Tampilan*, termasuk mengikuti tema perangkat.
+- **Academy.** Ketuk cincin cerita. Geser atau ketuk sisi kanan untuk lanjut, sisi kiri untuk mundur. Tiap topik diakhiri kuis dua soal. Untuk keluar kapan saja: ketuk X di pojok kanan atas, geser kartu ke bawah, atau tekan tombol kembali di HP. Di komputer bisa pakai tombol panah, Esc, atau klik area gelap di luar kartu.
+- **Tombol kembali.** Panah kiri di atas halaman selalu membawa ke halaman tempat kamu membukanya. Contohnya, Academy yang dibuka dari Beranda kembali ke Beranda, dan yang dibuka dari Lainnya kembali ke Lainnya. Tombol Simpan di halaman ubah data juga kembali ke halaman asal.
+- **Coba dulu.** Di layar profil awal ada tombol *Coba dulu dengan data contoh* berisi catatan tiga bulan milik Rafa. Hapus kapan saja lewat Beranda atau Pengaturan.
+
+## Data dan privasi
+
+- Catatan disimpan di `localStorage` browser dengan kunci `budgetplus.data.v1`. Tidak ada yang dikirim ke server.
+- Data bisa hilang bila data browser dihapus. Cadangkan lewat *Pengaturan → Cadangkan data* (berkas `.json`), lalu pulihkan lewat *Pulihkan dari cadangan*.
+- Data di Chrome komputer dan Chrome HP terpisah. Untuk memindahkan, cadangkan di satu perangkat lalu pulihkan di perangkat lain.
+
+## Gerak dan transisi
+
+- Ganti tema memakai lingkaran yang melebar dari tombol yang ditekan (View Transitions API di Chrome). Browser lain mendapat peralihan warna halus.
+- Pindah layar memakai geser atau pudar 240 sampai 300 ms. Donat alokasi tergambar berurutan, bilah progres terisi dari kiri, dan saldo naik dari nol sekali saat aplikasi dibuka.
+- Umpan balik tekan (tombol sedikit mengecil), pil aktif di navigasi bawah, toast dengan ikon, dan dialog berbentuk lembar bawah di HP terinspirasi prinsip gerak Gojek (Asphalt: *candid, contextual, witty*). Durasi dan kurvanya ditentukan sendiri karena Gojek tidak mempublikasikan angkanya.
+- Bila perangkat meminta gerak dikurangi (pengaturan aksesibilitas), semua animasi dimatikan.
+
+## Struktur berkas
+
+```
+index.html            kerangka halaman, menu samping, navigasi bawah
+manifest.webmanifest  data pemasangan sebagai aplikasi
+sw.js                 mode luring (ambil dari jaringan dulu, salinan bila luring)
+css/style.css         tampilan, mode gelap, animasi, kartu cerita
+js/parameter.js       semua angka acuan beserta sumbernya
+js/hitung.js          rumus (zakat, alokasi, dana darurat, pensiun, split bill)
+js/ikon.js            ikon garis
+js/academy.js         isi Academy: kartu cerita, kuis, dan versi artikel
+js/app.js             inti: data, navigasi, tema, gestur geser, dialog
+js/halaman-1.js       layar A dan B (onboarding, Beranda, Catat, Riwayat, Pengaturan)
+js/halaman-2.js       layar C, D, E (Budget, Zakat, Pensiun, Academy, Split bill)
+fonts/                Plus Jakarta Sans (lisensi OFL)
+ikon/                 ikon aplikasi
+uji/uji-hitung.js     82 uji rumus
+```
+
+## Mengubah angka acuan
+
+Nisab, tarif zakat, zakat fitrah per jiwa, ambang OJK, persentase alokasi, dan tanggal Hijriah ada di `js/parameter.js` lengkap dengan sumbernya. Ubah di sana saja, lalu jalankan uji rumus:
+
+```
+node uji/uji-hitung.js
+```
+
+## Batasan prototipe
+
+- Belum ada sinkronisasi antarperangkat dan belum ada notifikasi ke HP. Pengingat tampil di Beranda saat aplikasi dibuka.
+- Fitur Premium (tabungan bersama, status lunas otomatis) baru berupa contoh tampilan.
+- Hasil hitungan adalah perkiraan, bukan nasihat investasi atau fatwa.

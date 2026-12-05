@@ -1,0 +1,164 @@
+/*
+ * Uji fungsi rumus Budget+ terhadap contoh di Kartu Logika Figma.
+ * Jalankan: node uji/uji-hitung.js
+ */
+'use strict';
+require('../js/parameter.js');
+require('../js/hitung.js');
+const H = globalThis.BP_HITUNG;
+let lulus = 0, gagal = 0;
+function cek(nama, dapat, harap) {
+  const ok = JSON.stringify(dapat) === JSON.stringify(harap);
+  if (ok) { lulus++; } else { gagal++; console.log('GAGAL  ' + nama + '\n  dapat: ' + JSON.stringify(dapat) + '\n  harap: ' + JSON.stringify(harap)); }
+}
+
+// Angka dan rupiah
+cek('format rupiah', H.formatRupiah(8000000), 'Rp8.000.000');
+cek('format rupiah negatif', H.formatRupiah(-35000), '−Rp35.000');
+cek('format rupiah plus', H.formatRupiah(8000000, true), '+Rp8.000.000');
+cek('parse angka berformat', H.parseAngka('Rp8.000.000'), 8000000);
+cek('parse angka kosong', H.parseAngka(''), 0);
+cek('parse angka nol di depan', H.parseAngka('000123'), 123);
+cek('parse angka huruf', H.parseAngka('12abc34'), 1234);
+cek('parse angka maksimal 12 digit', H.parseAngka('12345678901234'), 123456789012);
+cek('parse desimal koma', H.parseDesimal('6,5'), 6.5);
+cek('parse desimal titik', H.parseDesimal('6.5'), 6.5);
+cek('format persen', H.formatPersen(0.56875), '57%');
+cek('format persen 1 desimal', H.formatPersen(0.4313, 1), '43,1%');
+cek('format ringkas', H.formatRingkas(316800000), 'Rp316,8 jt');
+
+// Tanggal
+cek('tanggal panjang', H.formatTanggal('2026-12-25', 'panjang'), 'Jumat, 25 Des 2026');
+cek('tambah hari', H.tambahHari('2026-12-25', 15), '2027-01-09');
+cek('selisih hari', H.selisihHari('2026-12-25', '2027-01-09'), 15);
+cek('tanggal 31 di Februari', H.tanggalDalamBulan('2027-02', 31), '2027-02-28');
+cek('tambah bulan lintas tahun', H.tambahBulan('2026-12', 1), '2027-01');
+
+// Hijriah (Umm al-Qura)
+cek('dukungan Umm al-Qura', H.dukungUmmAlQura(), true);
+cek('1 Syakban 1447 = 20 Jan 2026', H.formatHijriah('2026-01-20'), '1 Syakban 1447 H');
+cek('1 Rajab 1448 = 10 Des 2026', H.formatHijriah('2026-12-10'), '1 Rajab 1448 H');
+cek('1 Syakban 1448 = 9 Jan 2027', H.formatHijriah('2027-01-09'), '1 Syakban 1448 H');
+cek('1 Ramadan 1448 = 8 Feb 2027', H.formatHijriah('2027-02-08'), '1 Ramadan 1448 H');
+cek('1 Syawal 1448 = 9 Mar 2027', H.formatHijriah('2027-03-09'), '1 Syawal 1448 H');
+cek('akhir haul dari 20 Jan 2026', H.akhirHaul('2026-01-20'), '2027-01-09');
+cek('tabular kira-kira sama (selisih maks 2 hari)', Math.abs(H.hijriahTabular('2027-03-09').d - 1) <= 2 || H.hijriahTabular('2027-03-09').m === 9, true);
+
+// Ringkasan bulanan (Kartu Logika B)
+const trx = [
+  { jenis: 'masuk', nominal: 8000000, kategori: 'Gaji', tanggal: '2026-12-25' },
+  { jenis: 'keluar', nominal: 1820000, kategori: 'Makanan', tanggal: '2026-12-02' },
+  { jenis: 'keluar', nominal: 450000, kategori: 'Cicilan', tanggal: '2026-12-18' },
+  { jenis: 'keluar', nominal: 650000, kategori: 'Tagihan', tanggal: '2026-12-05' },
+  { jenis: 'keluar', nominal: 600000, kategori: 'Transportasi', tanggal: '2026-12-09' },
+  { jenis: 'keluar', nominal: 630000, kategori: 'Belanja', tanggal: '2026-12-12' },
+  { jenis: 'keluar', nominal: 200000, kategori: 'Zakat & infak', tanggal: '2026-12-26' },
+  { jenis: 'keluar', nominal: 200000, kategori: 'Lainnya', tanggal: '2026-12-20' },
+  { jenis: 'keluar', nominal: 99000, kategori: 'Makanan', tanggal: '2026-11-30' }
+];
+const rb = H.ringkasBulan(trx, '2026-12');
+cek('ringkasan pemasukan', rb.masuk, 8000000);
+cek('ringkasan pengeluaran', rb.keluar, 4550000);
+cek('ringkasan selisih', rb.selisih, 3450000);
+cek('porsi pengeluaran 57%', H.formatPersen(rb.porsiKeluar), '57%');
+cek('porsi makanan 40%', H.formatPersen(rb.kategori[0].porsi), '40%');
+cek('saldo tercatat semua bulan', H.saldoTercatat(trx), 8000000 - 4550000 - 99000);
+
+// Arus kas (Kartu Logika C)
+const ak = H.arusKas(trx, '2026-12');
+cek('konsumsi tanpa cicilan dan zakat', ak.pos[0].nominal, 3900000);
+cek('cicilan', ak.pos[1].nominal, 450000);
+cek('tabungan = sisa', ak.pos[2].nominal, 3450000);
+cek('semua sehat', ak.jumlahMasalah, 0);
+const ak2 = H.arusKas([
+  { jenis: 'masuk', nominal: 8000000, kategori: 'Gaji', tanggal: '2026-12-01' },
+  { jenis: 'keluar', nominal: 6560000, kategori: 'Makanan', tanggal: '2026-12-02' },
+  { jenis: 'keluar', nominal: 1040000, kategori: 'Cicilan', tanggal: '2026-12-03' }
+], '2026-12');
+cek('contoh C-01a konsumsi 82% berlebih', [H.formatPersen(ak2.pos[0].porsi), ak2.pos[0].status], ['82%', 'Berlebih']);
+cek('contoh C-01a cicilan 13% sehat', [H.formatPersen(ak2.pos[1].porsi), ak2.pos[1].status], ['13%', 'Sehat']);
+cek('contoh C-01a tabungan 5% kurang', [H.formatPersen(ak2.pos[2].porsi), ak2.pos[2].status], ['5%', 'Kurang']);
+cek('cicilan tepat 30% masih sehat', H.arusKas([
+  { jenis: 'masuk', nominal: 1000000, kategori: 'Gaji', tanggal: '2026-12-01' },
+  { jenis: 'keluar', nominal: 300000, kategori: 'Cicilan', tanggal: '2026-12-02' }], '2026-12').pos[1].status, 'Sehat');
+cek('tanpa pendapatan', H.arusKas([{ jenis: 'keluar', nominal: 1, kategori: 'Makanan', tanggal: '2026-12-01' }], '2026-12').adaPendapatan, false);
+
+// Alokasi 70/15/10/5
+const al = H.alokasi(8000000);
+cek('alokasi 8 jt', al.map(x => x.nominal), [5600000, 1200000, 800000, 400000]);
+cek('zakat dan infak di pos 5%', [al[3].zakat, al[3].infak], [200000, 200000]);
+const al2 = H.alokasi(1000001);
+cek('alokasi total tetap sama', al2.reduce((a, x) => a + x.nominal, 0), 1000001);
+const al3 = H.alokasi(5000000);
+cek('di bawah nisab: pos 5% untuk infak', [al3[3].zakat, al3[3].infak], [0, 250000]);
+cek('alokasi persen ubahan', H.alokasi(8000000, { kebutuhan: 0.6, danaDarurat: 0.2, pensiun: 0.15, zakatInfak: 0.05 }).map(x => x.nominal), [4800000, 1600000, 1200000, 400000]);
+
+// Dana darurat
+const t = H.targetDanaDarurat(5000000, 'lajang');
+cek('target awal lajang 3x', t.awal, 15000000);
+cek('target penuh lajang 6x', t.penuh, 30000000);
+cek('progres 25%', H.formatPersen(H.progres(3750000, t.awal)), '25%');
+cek('tanggungan 6-12x', [H.targetDanaDarurat(5000000, 'tanggungan').awal, H.targetDanaDarurat(5000000, 'tanggungan').penuh], [30000000, 60000000]);
+cek('pekerja lepas minimal 6x', [H.targetDanaDarurat(5000000, 'lepas').awal, H.targetDanaDarurat(5000000, 'lepas').penuh], [30000000, null]);
+cek('total setoran dikurangi penarikan', H.totalDanaDarurat([{ nominal: 1000000 }, { nominal: 500000, jenis: 'tarik' }]), 500000);
+const rata = H.rataPengeluaranBulanan([
+  { jenis: 'keluar', nominal: 4000000, tanggal: '2026-10-10' },
+  { jenis: 'keluar', nominal: 5000000, tanggal: '2026-11-10' },
+  { jenis: 'keluar', nominal: 999, tanggal: '2026-12-01' }
+], '2026-12-04');
+cek('rata-rata pengeluaran bulan lengkap', rata.nilai, 4500000);
+
+// Zakat penghasilan (Kartu Logika D)
+cek('contoh 1: gaji 8 jt wajib, zakat 200 rb', [H.zakatPenghasilanBulan(8000000).wajib, H.zakatPenghasilanBulan(8000000).zakat], [true, 200000]);
+cek('tepat nisab bulanan wajib', H.zakatPenghasilanBulan(7640144).zakat, 191004);
+cek('di bawah nisab bulanan', H.zakatPenghasilanBulan(7640143).wajib, false);
+cek('contoh 2: 6 jt x 12 belum wajib', H.zakatPenghasilanTahun(72000000, 0).wajib, false);
+const zt = H.zakatPenghasilanTahun(96000000, 0);
+cek('tahunan 96 jt wajib 2,4 jt', [zt.wajib, zt.zakatSetahun, zt.kekurangan], [true, 2400000, 2400000]);
+cek('tahunan dikurangi yang sudah dibayar', H.zakatPenghasilanTahun(96000000, 2400000).kekurangan, 0);
+
+// Zakat simpanan dan haul
+const hs = H.statusHaul([{ tanggal: '2026-01-20', saldo: 100000000 }], '2026-12-25');
+cek('haul berjalan mulai 20 Jan 2026', hs.berjalan.mulai, '2026-01-20');
+cek('haul berakhir 9 Jan 2027', hs.berjalan.akhir, '2027-01-09');
+cek('dari 25 Des 2026 tersisa 15 hari', hs.berjalan.sisaHari, 15);
+cek('satu haul 354 hari', hs.berjalan.lamaHari, 354);
+const hs2 = H.statusHaul([{ tanggal: '2026-01-20', saldo: 100000000 }], '2027-01-09');
+cek('haul selesai: zakat 2,5 jt', [hs2.selesai.length, hs2.selesai[0].zakat], [1, 2500000]);
+cek('haul baru dimulai di akhir haul', hs2.berjalan && hs2.berjalan.mulai, '2027-01-09');
+const hs3 = H.statusHaul([
+  { tanggal: '2026-01-20', saldo: 100000000 },
+  { tanggal: '2026-06-01', saldo: 80000000 },
+  { tanggal: '2026-07-01', saldo: 95000000 }
+], '2026-12-25');
+cek('haul dimulai ulang saat saldo turun', hs3.berjalan.mulai, '2026-07-01');
+const hs4 = H.statusHaul([{ tanggal: '2026-11-01', saldo: 25000000 }], '2026-12-04');
+cek('belum mencapai nisab', [hs4.mencapaiNisab, hs4.berjalan], [false, null]);
+
+// Zakat fitrah
+cek('contoh 4 jiwa = 200 rb', H.zakatFitrah(4).total, 200000);
+const jf = H.jadwalFitrah('2026-12-04');
+cek('Idulfitri 1448 = 9 Mar 2027', [jf.tahunHijriah, jf.idulfitri], [1448, '2027-03-09']);
+cek('awal Ramadan 1448 = 8 Feb 2027', jf.awalRamadan, '2027-02-08');
+cek('pengingat 6 Mar 2027', jf.pengingat, '2027-03-06');
+cek('belum masa pengingat pada 4 Des', jf.dalamMasaPengingat, false);
+cek('masa pengingat pada 1 Mar 2027', H.jadwalFitrah('2027-03-01').dalamMasaPengingat, true);
+cek('setelah Idulfitri pindah ke tahun berikutnya', H.jadwalFitrah('2027-03-20').tahunHijriah, 1449);
+
+// Simulasi pensiun
+const sp = H.simulasiPensiun({ setoran: 800000, usia: 22, usiaPensiun: 55, imbalPersen: 0, target: 500000000 });
+cek('total setoran 316,8 jt', sp.totalSetoran, 316800000);
+cek('titik grafik 5, 15, 25, 33 tahun', sp.titik.map(x => x.tahun), [5, 15, 25, 33]);
+cek('setoran dibutuhkan tanpa imbal', sp.setoranDibutuhkan, Math.ceil(500000000 / 396));
+const sp2 = H.simulasiPensiun({ setoran: 800000, usia: 22, usiaPensiun: 55, imbalPersen: 6, target: 0 });
+const i = 0.06 / 12, n = 396;
+cek('nilai akhir dengan imbal 6%', sp2.nilaiAkhir, Math.round(800000 * (Math.pow(1 + i, n) - 1) / i));
+cek('usia pensiun di bawah usia', H.simulasiPensiun({ setoran: 800000, usia: 60, usiaPensiun: 55 }).tahun, 0);
+
+// Split bill (Kartu Logika E)
+cek('total tagihan', H.totalTagihan(400000, 40000, 20000), 460000);
+cek('bagi rata 4 orang', H.bagiRata(460000, 4), { perOrang: 115000, bagianSaya: 115000, sisa: 0 });
+cek('bagi rata dengan sisa', H.bagiRata(100000, 3), { perOrang: 33333, bagianSaya: 33334, sisa: 1 });
+
+console.log('\nLulus: ' + lulus + ', gagal: ' + gagal);
+process.exit(gagal ? 1 : 0);
