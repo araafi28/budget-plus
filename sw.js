@@ -1,7 +1,9 @@
 /* Budget+ · service worker
    Ambil dari jaringan lebih dulu supaya versi terbaru selalu dipakai, lalu simpan salinannya.
+   cache: 'no-cache' meminta browser memeriksa ulang ke server, jadi aplikasi yang sudah terpasang
+   langsung memakai versi terbaru begitu dibuka saat online (tidak perlu pasang ulang).
    Bila sedang luring, pakai salinan terakhir. Data catatan tidak lewat sini: data tetap di localStorage. */
-var CACHE = 'budgetplus-v3';
+var CACHE = 'budgetplus-v4';
 var INTI = [
   './', './index.html', './manifest.webmanifest',
   './css/style.css', './fonts/PlusJakartaSans-latin.woff2',
@@ -23,7 +25,7 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  e.respondWith(fetch(req).then(function (res) {
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(function (res) {
     if (res && res.ok) {
       var salinan = res.clone();
       caches.open(CACHE).then(function (c) { c.put(req, salinan); });

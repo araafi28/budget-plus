@@ -41,6 +41,8 @@ HP butuh alamat web, jadi folder ini perlu diunggah ke hosting statis gratis. Du
 
 Setelah terbuka di Chrome HP, pilih menu ⋮ lalu *Tambahkan ke layar utama*. Budget+ akan tampil seperti aplikasi biasa dan tetap bisa dibuka saat sinyal hilang.
 
+**Pembaruan.** Aplikasi yang sudah dipasang tidak perlu dipasang ulang. Tutup Budget+ sepenuhnya (geser keluar dari daftar aplikasi terbuka), lalu buka lagi saat online: versi terbaru langsung dipakai. Catatan tetap aman karena tersimpan terpisah dari berkas aplikasi.
+
 ## Cara pakai singkat
 
 - **Pindah tab dengan geser.** Di HP, geser jari ke kiri atau ke kanan untuk pindah antara Beranda, Catat, Budget, Zakat, dan Lainnya. Di komputer, pakai menu samping.
@@ -48,7 +50,11 @@ Setelah terbuka di Chrome HP, pilih menu ⋮ lalu *Tambahkan ke layar utama*. Bu
 - **Isian Catat tidak hilang.** Bila sedang mengisi Catat lalu menggeser ke tab lain, isianmu tetap ada saat kembali (sampai halaman dimuat ulang).
 - **Mode terang dan gelap.** Tombol bulan-matahari di Beranda atau di menu samping. Pilihan lain ada di *Pengaturan → Tampilan*, termasuk mengikuti tema perangkat.
 - **Academy.** Ketuk cincin cerita. Geser atau ketuk sisi kanan untuk lanjut, sisi kiri untuk mundur. Tiap topik diakhiri kuis dua soal. Untuk keluar kapan saja: ketuk X di pojok kanan atas, geser kartu ke bawah, atau tekan tombol kembali di HP. Di komputer bisa pakai tombol panah, Esc, atau klik area gelap di luar kartu.
-- **Tombol kembali.** Panah kiri di atas halaman selalu membawa ke halaman tempat kamu membukanya. Contohnya, Academy yang dibuka dari Beranda kembali ke Beranda, dan yang dibuka dari Lainnya kembali ke Lainnya. Tombol Simpan di halaman ubah data juga kembali ke halaman asal.
+- **Tombol kembali.** Tombol kembali di HP dan panah kiri di atas halaman selalu menuju tempat yang sama.
+  - Dari Catat, Budget, Zakat, dan Lainnya, kembali langsung ke Beranda.
+  - Halaman lain kembali ke halaman tempat kamu membukanya. Contohnya, Academy yang dibuka dari Lainnya kembali ke Lainnya, lalu ke Beranda. Tombol Simpan di halaman ubah data juga kembali ke halaman asal.
+  - Ganti bulan, sub-tab, atau saringan di halaman yang sama tidak menambah langkah kembali. Ringkasan bulanan yang sudah digeser ke Januari tetap kembali ke Beranda dalam sekali tekan.
+  - Di Beranda, tekan kembali sekali untuk memunculkan pesan "Tekan kembali sekali lagi untuk keluar", lalu tekan sekali lagi untuk keluar aplikasi.
 - **Coba dulu.** Di layar profil awal ada tombol *Coba dulu dengan data contoh* berisi catatan tiga bulan milik Rafa. Hapus kapan saja lewat Beranda atau Pengaturan.
 
 ## Data dan privasi

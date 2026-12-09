@@ -660,94 +660,220 @@
   }
   BP.parseHash = parseHash;
 
-  BP.adaRiwayat = false;
-  var idxKini = 0, gantiBerikut = false;
-  // Rantai asal: daftar halaman yang dilewati untuk sampai ke halaman ini (yang terakhir = halaman asal).
-  // Tombol kembali memakai rantai ini, jadi selalu kembali ke tempat halaman dibuka (Academy dari Beranda
-  // kembali ke Beranda, dari Lainnya kembali ke Lainnya), juga saat riwayat browser tidak bisa dipakai.
-  var rantaiKini = [], sebelumKini = null, rantaiGanti = null, hashKini = location.hash || '', riwayatMacet = false;
+  /* Riwayat dan tombol kembali
+     Riwayat browser disusun sama persis dengan tumpukan halaman di aplikasi, supaya tombol kembali HP,
+     tombol kembali browser, dan panah kembali di bilah atas selalu menuju tempat yang sama.
+       kedalaman 0   dasar: penjaga keluar. Tiba di sini lewat tombol kembali = muncul pesan
+                     "Tekan kembali sekali lagi untuk keluar"; tekan sekali lagi = keluar aplikasi.
+       kedalaman 1   Beranda
+       kedalaman 2   tab utama lain (Catat, Budget, Zakat, Lainnya) atau halaman yang dibuka dari Beranda
+       kedalaman 3+  halaman yang dibuka dari halaman lain (Academy dari Lainnya, dan seterusnya)
+     Aturan:
+       - Ganti bulan, sub-tab, atau saringan di halaman yang sama menimpa entri, tidak menambah.
+       - Tab utama selalu berdiri di atas Beranda, jadi kembali dari tab mana pun menuju Beranda.
+       - Membuka halaman yang sudah ada di bawahnya (misalnya "Kembali ke Academy") sama dengan mundur ke sana.
+     Bila riwayat browser tidak bisa dipakai (bingkai pratinjau), tumpukan tetap dijaga di memori. */
+  var RIWAYAT_V = 2;
   var TAB_UTAMA = ['beranda', 'catat', 'budget', 'zakat', 'lainnya'];
+  var PESAN_KELUAR = 'Tekan kembali sekali lagi untuk keluar';
+  var dKini = 1, rantaiKini = [], hashKini = '#/beranda';
+  var riwayatMacet = false, tunggu = null, abaikanHash = null;
+
   function kunciJalur(hash) {
     var r = parseHash(hash);
     return r.path + (r.path === 'catat' && r.q.id ? '?ubah' : '');
   }
-  function rapikanRantai(r, hashTujuan) {
-    // Tab utama adalah titik awal: tidak punya tombol kembali, rantainya mulai dari kosong.
-    if (TAB_UTAMA.indexOf(kunciJalur(hashTujuan)) >= 0) return [];
-    return r.length > 30 ? r.slice(r.length - 30) : r;
+  // Samakan penulisan hash dengan location.hash (spasi dan tanda khusus disandikan), supaya bisa dibandingkan.
+  function normal(hash) {
+    var h = String(hash || '');
+    if (!h || h === '#' || h === '#/') return '#/beranda';
+    try { return new URL(h, 'https://budgetplus.invalid/').hash || h; } catch (e) { return h; }
   }
-  // Membuka halaman yang sama dengan halaman asal terakhir sama artinya dengan kembali: buang dari rantai.
-  function tanpaAsalSama(r, hashTujuan) {
-    return r.length && kunciJalur(r[r.length - 1]) === kunciJalur(hashTujuan) ? r.slice(0, -1) : r;
-  }
-  function simpanStatus() {
-    try { window.history.replaceState({ bpIdx: idxKini, rantai: rantaiKini, sebelum: sebelumKini }, ''); } catch (e) { /* abaikan */ }
-  }
-  // Menandai tiap entri riwayat dengan nomor urut supaya arah animasi (maju/mundur) bisa diketahui.
-  function tandaiRiwayat() {
-    var hashBaru = location.hash || '';
+  function hashSekarang() { return normal(location.hash); }
+  function bacaStatus() {
     var st = null;
     try { st = window.history.state; } catch (e) { st = null; }
-    if (st && typeof st.bpIdx === 'number') {
-      // Entri lama (mundur atau maju lewat browser): pulihkan rantai asalnya.
-      var arah = st.bpIdx < idxKini ? -1 : st.bpIdx > idxKini ? 1 : 0;
-      idxKini = st.bpIdx;
-      gantiBerikut = false;
-      rantaiGanti = null;
-      rantaiKini = Object.prototype.toString.call(st.rantai) === '[object Array]' ? st.rantai.slice() : [];
-      sebelumKini = typeof st.sebelum === 'string' ? st.sebelum : null;
-      hashKini = hashBaru;
-      return arah;
-    }
-    var diganti = gantiBerikut;
-    gantiBerikut = false;
-    if (diganti) {
-      // Halaman menggantikan halaman sekarang: rantainya diwarisi, kecuali ditentukan lain (tombol kembali).
-      rantaiKini = rapikanRantai(rantaiGanti || tanpaAsalSama(rantaiKini, hashBaru), hashBaru);
-    } else {
-      idxKini += 1;
-      // Halaman asal = halaman tempat tautan diketuk. Ganti bulan, saringan, atau sub-tab di halaman yang sama
-      // tidak menambah rantai.
-      var hanyaQuery = !hashKini || kunciJalur(hashKini) === kunciJalur(hashBaru);
-      rantaiKini = rapikanRantai(hanyaQuery ? rantaiKini : rantaiKini.concat([hashKini]), hashBaru);
-      sebelumKini = hashKini;
-    }
-    rantaiGanti = null;
-    hashKini = hashBaru;
-    simpanStatus();
-    return diganti ? 0 : 1;
+    return st && st.bp === RIWAYAT_V && typeof st.d === 'number' ? st : null;
   }
-  BP.ke = function (hash) { if (location.hash === hash) BP.render(); else location.hash = hash; };
-  BP.ganti = function (hash, rantai) {
-    if (location.hash === hash) {
-      if (rantai) { rantaiKini = rapikanRantai(rantai, hash); simpanStatus(); }
-      BP.render();
+  function daftar(x) { return Object.prototype.toString.call(x) === '[object Array]' ? x.slice() : []; }
+  function setKini(d, rantai, hash) { dKini = d; rantaiKini = daftar(rantai); hashKini = hash; }
+  // Halaman di kedalaman 1..dKini (dasar tidak ikut).
+  function tumpukan() { return dKini < 1 ? [] : rantaiKini.concat([hashKini]); }
+
+  // cara: 'dorong' membuat entri baru, 'ganti' menimpa entri sekarang.
+  function tulisRiwayat(cara, hash, d, rantai) {
+    if (!riwayatMacet) {
+      try {
+        var st = { bp: RIWAYAT_V, d: d, rantai: rantai };
+        if (cara === 'dorong') window.history.pushState(st, '', hash);
+        else window.history.replaceState(st, '', hash);
+        return;
+      } catch (e) { riwayatMacet = true; }
+    }
+    // Riwayat terkunci: cukup ubah alamat tanpa menambah entri.
+    if (location.hash !== hash) {
+      abaikanHash = hash;
+      try { location.replace(hash); } catch (e) { abaikanHash = null; }
+    }
+  }
+
+  // Tumpukan tujuan saat membuka hash. cara 'buka' = halaman baru di atas, 'ganti' = menggantikan halaman ini,
+  // 'atas' = halaman setingkat tab utama (menu samping di layar lebar).
+  function tumpukanTujuan(hash, cara) {
+    var S = tumpukan();
+    var kunci = kunciJalur(hash);
+    if (!S.length || kunci === 'beranda') return [hash];
+    if (cara === 'atas' || TAB_UTAMA.indexOf(kunci) >= 0) return [kunciJalur(S[0]) === 'beranda' ? S[0] : '#/beranda', hash];
+    // Halaman yang sama (hanya query berubah) atau halaman di bawahnya: timpa atau mundur ke sana.
+    for (var i = S.length - 1; i >= 0; i--) {
+      if (kunciJalur(S[i]) === kunci) return S.slice(0, i).concat([hash]);
+    }
+    return cara === 'ganti' ? S.slice(0, -1).concat([hash]) : S.concat([hash]);
+  }
+
+  // Menyesuaikan riwayat browser dengan tumpukan tujuan Sb (kedalaman 1..m), lalu menampilkan halamannya.
+  function terapkan(Sb) {
+    var S = tumpukan(), n = S.length, m = Sb.length, k = 0;
+    while (k < n && k < m && S[k] === Sb[k]) k++;
+    if (k === n && k === m) { BP.render(); return; }
+    var arah = m > n ? 1 : m < n ? -1 : 0;
+    if (riwayatMacet) { pasangLangsung(Sb, arah); return; }
+    // Mundur dulu bila tumpukan tujuan bercabang di bawah halaman sekarang.
+    var landas = k === m ? m : k + 1;
+    if (landas < n) {
+      mundurKe(landas, function () { lanjutkan(Sb, landas, arah); }, function () { pasangLangsung(Sb, arah); });
       return;
     }
-    gantiBerikut = true;
-    rantaiGanti = rantai || null;
-    location.replace(hash);
+    lanjutkan(Sb, n, arah);
+  }
+  // Sekarang di kedalaman d: timpa entri ini dengan tujuan, lalu dorong sisanya.
+  function lanjutkan(Sb, d, arah) {
+    var m = Sb.length;
+    if (d >= 1) tulisRiwayat('ganti', Sb[d - 1], d, Sb.slice(0, d - 1));
+    for (var j = d + 1; j <= m; j++) tulisRiwayat('dorong', Sb[j - 1], j, Sb.slice(0, j - 1));
+    setKini(m, Sb.slice(0, -1), Sb[m - 1]);
+    BP.render({ dariNavigasi: true, arah: arah });
+  }
+  // Riwayat tidak bisa dipakai: pindah langsung, tumpukan cukup dicatat di memori.
+  function pasangLangsung(Sb, arah) {
+    var m = Sb.length;
+    tulisRiwayat('ganti', Sb[m - 1], m, Sb.slice(0, -1));
+    setKini(m, Sb.slice(0, -1), Sb[m - 1]);
+    BP.render({ dariNavigasi: true, arah: arah });
+  }
+  function mundurKe(dTujuan, berhasil, gagal) {
+    var token = { d: dTujuan, berhasil: berhasil };
+    tunggu = token;
+    try { window.history.go(dTujuan - dKini); } catch (e) { tunggu = null; riwayatMacet = true; gagal(); return; }
+    // Bila riwayat tidak bergerak (WebView tertentu), pindah langsung dan jangan pakai riwayat lagi di sesi ini.
+    setTimeout(function () {
+      if (tunggu === token) { tunggu = null; riwayatMacet = true; gagal(); }
+    }, 1200);
+  }
+
+  // Di dasar: pasang lagi Beranda di atasnya supaya tombol kembali berikutnya kembali memunculkan pesan keluar.
+  function pasangPenjaga() {
+    if (dKini >= 1) return;
+    if (!riwayatMacet) tulisRiwayat('dorong', hashKini, 1, []);
+    setKini(1, [], hashKini);
+  }
+
+  function tutupDialog() {
+    var dlg = document.querySelector('dialog[open]');
+    if (dlg) { try { dlg.close(); } catch (e) { /* abaikan */ } }
+  }
+
+  // Tombol kembali/maju browser atau HP, history.back(), atau alamat diubah langsung.
+  function saatRiwayat() {
+    var h = hashSekarang();
+    if (abaikanHash !== null) {
+      var abaikan = normal(abaikanHash) === h;
+      abaikanHash = null;
+      if (abaikan) return;
+    }
+    var st = bacaStatus();
+    if (st) {
+      if (tunggu) {
+        var t = tunggu;
+        tunggu = null;
+        if (st.d === t.d) { setKini(st.d, st.rantai, h); t.berhasil(); return; }
+      }
+      if (st.d === dKini && h === hashKini) return; // peristiwa kembar (popstate lalu hashchange)
+      var dLama = dKini, hLama = hashKini;
+      tutupDialog();
+      if (st.d === 0) {
+        if (dLama === 1) {
+          // Kembali dari Beranda: halaman tetap seperti semula, cukup tampilkan pesan keluar.
+          tulisRiwayat('ganti', hLama, 0, []);
+          setKini(0, [], hLama);
+        } else {
+          setKini(0, [], h);
+          BP.render({ dariNavigasi: true, arah: -1 });
+        }
+        BP.toast(PESAN_KELUAR);
+        return;
+      }
+      setKini(st.d, st.rantai, h);
+      if (h !== hLama) BP.render({ dariNavigasi: true, arah: st.d < dLama ? -1 : 1 });
+      return;
+    }
+    if (h === hashKini) return;
+    var lama = null;
+    try { lama = window.history.state; } catch (e) { lama = null; }
+    if (lama && typeof lama.bpIdx === 'number') {
+      // Entri dari versi aplikasi sebelum pembaruan: jadikan dasar (Beranda).
+      tulisRiwayat('ganti', '#/beranda', 0, []);
+      setKini(0, [], '#/beranda');
+      BP.render({ dariNavigasi: true, arah: -1 });
+      BP.toast(PESAN_KELUAR);
+      return;
+    }
+    // Alamat diubah langsung (bilah alamat atau tautan biasa): browser sudah membuat entri baru, isi statusnya.
+    var Sb = tumpukan().concat([h]);
+    tulisRiwayat('ganti', h, Sb.length, Sb.slice(0, -1));
+    setKini(Sb.length, Sb.slice(0, -1), h);
+    BP.render({ dariNavigasi: true, arah: 1 });
+  }
+
+  function mulaiRiwayat() {
+    riwayatMacet = !!window.BP_PRATINJAU;
+    try { if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual'; } catch (e) { /* abaikan */ }
+    var h = hashSekarang();
+    var st = bacaStatus();
+    if (st) { setKini(st.d, st.rantai, h); return; } // muat ulang: lanjutkan dari entri ini
+    // Buka baru: dasar + Beranda, ditambah halaman tujuan bila aplikasi dibuka langsung ke halaman lain.
+    var Sb = kunciJalur(h) === 'beranda' ? [h] : ['#/beranda', h];
+    if (!riwayatMacet) {
+      tulisRiwayat('ganti', Sb[0], 0, []);
+      for (var j = 1; j <= Sb.length; j++) tulisRiwayat('dorong', Sb[j - 1], j, Sb.slice(0, j - 1));
+    } else tulisRiwayat('ganti', h, Sb.length, Sb.slice(0, -1));
+    setKini(Sb.length, Sb.slice(0, -1), h);
+  }
+
+  // opsi.atas: buka sebagai halaman setingkat tab utama (kembali dari sana langsung ke Beranda).
+  BP.ke = function (hash, opsi) {
+    if (tunggu) return;
+    hash = normal(hash);
+    pasangPenjaga();
+    terapkan(tumpukanTujuan(hash, opsi && opsi.atas ? 'atas' : 'buka'));
+  };
+  BP.ganti = function (hash) {
+    if (tunggu) return;
+    hash = normal(hash);
+    if (dKini < 1) { tulisRiwayat('ganti', hash, 0, []); hashKini = hash; BP.render(); return; }
+    terapkan(tumpukanTujuan(hash, 'ganti'));
   };
   // Halaman yang dituju tombol kembali di halaman ini: halaman asal bila diketahui, kalau tidak halaman induknya.
   BP.tujuanKembali = function (cadangan) {
     return rantaiKini.length ? rantaiKini[rantaiKini.length - 1] : (cadangan || '#/beranda');
   };
   BP.kembali = function (cadangan) {
-    var tujuan = BP.tujuanKembali(cadangan);
-    var rantaiTujuan = rantaiKini.slice(0, -1);
-    // Mundur lewat riwayat browser hanya bila entri sebelumnya memang halaman tujuan, supaya riwayat tetap rapi
-    // dan tombol kembali HP tetap cocok. Bila riwayat tidak bergerak (bingkai pratinjau atau WebView tertentu),
-    // pindah langsung ke tujuan dan jangan pakai riwayat lagi selama sesi ini.
-    if (!riwayatMacet && idxKini > 0 && sebelumKini === tujuan && location.hash !== tujuan) {
-      var asal = location.hash, idxAsal = idxKini;
-      try { window.history.back(); } catch (e) { BP.ganti(tujuan, rantaiTujuan); return; }
-      setTimeout(function () {
-        if (idxKini === idxAsal && location.hash === asal) { riwayatMacet = true; BP.ganti(tujuan, rantaiTujuan); }
-      }, 400);
-      return;
-    }
-    BP.ganti(tujuan, rantaiTujuan);
+    if (tunggu) return;
+    if (dKini >= 2 && rantaiKini.length) { terapkan(rantaiKini.slice()); return; }
+    BP.ganti(cadangan || '#/beranda');
   };
+  // Untuk uji otomatis.
+  BP.statusRiwayat = function () { return { d: dKini, rantai: rantaiKini.slice(), hash: hashKini, macet: riwayatMacet }; };
 
   var main, bilah, utama;
   var URUTAN_TAB = ['beranda', 'catat', 'budget', 'zakat', 'lainnya'];
@@ -917,6 +1043,17 @@
     var fn = BP.aksi[el.getAttribute('data-aksi')];
     if (fn) { e.preventDefault(); fn(el, e); }
   });
+  // Semua tautan di dalam aplikasi lewat BP.ke supaya riwayat tersusun rapi (lihat bagian Navigasi).
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest('a[href^="#/"]');
+    if (!a || a.target || a.hasAttribute('download')) return;
+    e.preventDefault();
+    // Menu samping (layar lebar) berperan seperti tab utama.
+    BP.ke(a.getAttribute('href'), { atas: !!a.closest('.samping') });
+  });
+  // Setelah pesan keluar muncul, sentuhan apa pun memasang lagi penjaga keluar.
+  document.addEventListener('click', function () { pasangPenjaga(); }, true);
   document.addEventListener('submit', function (e) {
     var f = e.target.closest && e.target.closest('form[data-form]');
     if (!f) return;
@@ -1035,24 +1172,12 @@
     main = document.getElementById('isi');
     bilah = document.getElementById('bilahAtas');
     utama = document.querySelector('.utama');
-    hashKini = location.hash || '';
-    try {
-      var st = window.history.state;
-      if (st && typeof st.bpIdx === 'number') {
-        // Muat ulang: pulihkan nomor urut dan rantai asal halaman ini.
-        idxKini = st.bpIdx;
-        if (Object.prototype.toString.call(st.rantai) === '[object Array]') rantaiKini = st.rantai.slice();
-        if (typeof st.sebelum === 'string') sebelumKini = st.sebelum;
-      } else simpanStatus();
-    } catch (e) { /* abaikan */ }
+    mulaiRiwayat();
     pasangGeserTab();
     BP.data = muat();
     BP.terapkanTema();
-    window.addEventListener('hashchange', function () {
-      BP.adaRiwayat = true;
-      var arah = tandaiRiwayat();
-      BP.render({ dariNavigasi: true, arah: arah });
-    });
+    window.addEventListener('popstate', saatRiwayat);
+    window.addEventListener('hashchange', saatRiwayat);
     window.addEventListener('storage', function (e) {
       if (e.key === KUNCI) { BP.data = muat(); BP.terapkanTema(); BP.renderUlang(); }
     });
