@@ -50,6 +50,16 @@
     return el ? el.value : null;
   };
 
+  // Dompet yang dipilih di formulir. Catatan lama boleh tetap di dompetnya walau dompet itu sudah diarsipkan atau dihapus.
+  BP.dompetDariForm = function (f, nama, idLama) {
+    var el = f.elements[nama || 'dompet'];
+    var id = el ? el.value : '';
+    if (id && (BP.dompetBisaDipakai(id) || (idLama && id === idLama && BP.cariDompet(id)))) return id;
+    return null;
+  };
+  function labelDompet(jenis) { return jenis === 'masuk' ? 'Masuk ke' : 'Dari'; }
+  BP.labelDompet = labelDompet;
+
   // Menghapus transaksi beserta tautannya (konfirmasi Auto Catat, alokasi, split bill, zakat).
   BP.hapusTrx = function (id) {
     var dt = d();
@@ -65,13 +75,17 @@
 
   BP.statusDanaDarurat = function () {
     var dt = d();
-    var rata = H.rataPengeluaranBulanan(dt.transaksi, BP.hariIni());
+    // Hanya dompet buku kas: belanja dari dompet tabungan (misalnya membeli motor) bukan pengeluaran bulanan.
+    var rata = H.rataPengeluaranBulanan(BP.trxBukuKas(), BP.hariIni());
     var manual = dt.danaDarurat.pengeluaranManual;
     var basis = manual || rata.nilai;
     var tg = H.targetDanaDarurat(basis, dt.profil.status);
-    var terkumpul = H.totalDanaDarurat(dt.danaDarurat.setoran);
+    // Ditautkan ke dompet: terkumpul = saldo dompet itu. Belum ditautkan: catatan setor/tarik lama.
+    var w = BP.cariDompet(dt.danaDarurat.dompetId);
+    if (w && w.dihapus) w = null;
+    var terkumpul = w ? Math.max(0, BP.saldoDompet()[w.id] || 0) : H.totalDanaDarurat(dt.danaDarurat.setoran);
     return {
-      rata: rata, manual: manual, basis: basis, target: tg, terkumpul: terkumpul,
+      rata: rata, manual: manual, basis: basis, target: tg, terkumpul: terkumpul, dompet: w,
       progresAwal: H.progres(terkumpul, tg.awal), progresPenuh: tg.penuh ? H.progres(terkumpul, tg.penuh) : null
     };
   };
@@ -298,8 +312,14 @@
 
   hal.beranda = function () {
     var dt = d(), kini = BP.hariIni(), bIni = kini.slice(0, 7);
-    var saldo = H.saldoTercatat(dt.transaksi);
-    var rb = H.ringkasBulan(dt.transaksi, bIni);
+    // Saldo dan arus bulan ini hanya dari dompet buku kas (Kartu Logika F). Dompet di luar buku kas masuk "Total semua dompet".
+    var rw = BP.ringkasDompet(), trxBk = BP.trxBukuKas();
+    var saldo = rw.bukuKas;
+    var rb = H.ringkasBulan(trxBk, bIni);
+    var masukBulan = trxBk.filter(function (t) { return t.jenis === 'masuk' && t.tanggal.slice(0, 7) === bIni; });
+    var ketMasuk = !masukBulan.length ? 'Belum ada' : masukBulan.length === 1 ? (masukBulan[0].catatan || masukBulan[0].kategori) : masukBulan.length + ' catatan';
+    var ketKeluar = rb.masuk > 0 ? H.formatPersen(Math.min(rb.keluar / rb.masuk, 9.99)) + ' dari pemasukan' : rb.keluar > 0 ? 'Belum ada pemasukan' : 'Belum ada';
+    var adaLuar = rw.jumlahLuar > 0 || rw.luar !== 0;
     var peng = BP.pengingat();
     var nama = dt.profil.nama;
     var gelap = BP.temaEfektif() === 'gelap';
@@ -313,25 +333,40 @@
         '</div></div>' +
       '<div class="kartu-saldo">' +
         '<div class="tumpuk-4">' +
-          '<div class="baris-antara"><span class="label redup">Saldo tercatat</span>' +
+          '<div class="baris-antara"><span class="label redup">Saldo buku kas</span>' +
             '<button type="button" class="tautan kecil" data-aksi="sembunyi-saldo" aria-pressed="' + sembunyiSaldo + '">' + (sembunyiSaldo ? 'Tampilkan' : 'Sembunyikan') + '</button></div>' +
           '<strong class="besar angka"' + (sembunyiSaldo ? '' : ' data-hitung="' + saldo + '"') + '>' + nilaiTersembunyi(rp(saldo)) + '</strong>' +
-          '<span class="kecil redup">' + H.namaBulanSaja(bIni) + ': masuk <span class="primer tebal angka">' + nilaiTersembunyi(rp(rb.masuk)) + '</span> · keluar <span class="merah tebal angka">' + nilaiTersembunyi(rp(rb.keluar)) + '</span></span>' +
+          (adaLuar ? '<a class="baris-total" href="#/dompet"><span>Total semua dompet</span><strong class="angka">' + nilaiTersembunyi(rp(rw.total)) + '</strong>' + ikon('kanan', 16) + '</a>' : '') +
+        '</div>' +
+        '<div class="kisi-2 arus-bulan">' +
+          '<div class="tumpuk-4"><span class="kecil redup">Pemasukan ' + H.namaBulanSaja(bIni) + '</span><strong class="angka">' + nilaiTersembunyi(rp(rb.masuk)) + '</strong><span class="kecil redup potong">' + esc(ketMasuk) + '</span></div>' +
+          '<div class="tumpuk-4"><span class="kecil redup">Pengeluaran ' + H.namaBulanSaja(bIni) + '</span><strong class="angka">' + nilaiTersembunyi(rp(rb.keluar)) + '</strong><span class="kecil redup potong">' + esc(ketKeluar) + '</span></div>' +
         '</div>' +
         '<div class="garis"></div>' +
         '<nav class="aksi-cepat" aria-label="Aksi cepat">' +
           '<a href="#/catat"><span class="ikon-kotak">' + ikon('catat', 24) + '</span>Catat</a>' +
-          '<a href="#/riwayat"><span class="ikon-kotak">' + ikon('dokumen', 24) + '</span>Riwayat</a>' +
+          '<a href="#/pindah"><span class="ikon-kotak">' + ikon('pindah', 24) + '</span>Pindah</a>' +
           '<a href="#/ringkasan"><span class="ikon-kotak">' + ikon('grafik', 24) + '</span>Ringkasan</a>' +
           '<a href="#/pengaturan" data-aksi="cadangkan"><span class="ikon-kotak">' + ikon('unduh', 24) + '</span>Cadangkan</a>' +
         '</nav>' +
       '</div></section>';
 
+    // Dompetmu: lima dompet aktif pertama, lalu kartu "Lihat semua" atau "Tambah dompet".
+    var akt = BP.dompetAktif(), tampilW = akt.slice(0, 5), sisaW = akt.length - tampilW.length;
+    var bagianDompet = '<section class="tumpuk-8" aria-labelledby="judulDompet">' +
+      '<div class="judul-bagian"><h2 id="judulDompet">Dompetmu</h2><a class="tautan kecil" href="#/dompet">Lihat semua (' + akt.length + ')</a></div>' +
+      '<div class="deret-dompet" data-tanpa-geser role="list">' +
+        tampilW.map(function (w) { return '<div role="listitem">' + ui.kartuDompet(w, rw.saldo[w.id], { sembunyi: sembunyiSaldo }) + '</div>'; }).join('') +
+        '<div role="listitem">' + (sisaW > 0
+          ? '<a class="kartu-dompet lebih" href="#/dompet">' + ikon('kanan', 20) + '<span class="nama">Lihat semua</span><span class="ket">+' + sisaW + ' dompet</span></a>'
+          : '<a class="kartu-dompet lebih" href="#/dompet/tambah">' + ikon('tambah', 20) + '<span class="nama">Tambah dompet</span><span class="ket">Rekening, e-wallet, tabungan</span></a>') +
+        '</div></div></section>';
+
     var fitur = [
       ['#/auto-catat', 'ulang', 'Auto Catat', ''], ['#/budget?tab=arus-kas', 'grafik', 'Arus kas', ''],
-      ['#/budget?tab=alokasi', 'budget', 'Alokasi', ''], ['#/budget?tab=dana-darurat', 'perisai', 'Dana darurat', ''],
+      ['#/budget?tab=alokasi', 'budget', 'Alokasi', ''], ['#/tujuan', 'bendera', 'Tujuan', ''],
       ['#/zakat', 'zakat', 'Zakat', 'emas'], ['#/pensiun', 'celengan', 'Pensiun', ''],
-      ['#/split-bill', 'struk', 'Split bill', ''], ['#/academy', 'buku', 'Academy', '']
+      ['#/academy', 'buku', 'Academy', ''], ['#/split-bill', 'struk', 'Split bill', '']
     ];
     var kisi = '<nav class="kartu kisi-fitur" aria-label="Fitur">' + fitur.map(function (f) {
       return '<a href="' + f[0] + '"><span class="ikon-kotak ' + f[3] + '">' + ikon(f[1], 24) + '</span>' + f[2] + '</a>';
@@ -349,23 +384,52 @@
         : '<div class="kartu baris"><span class="ikon-bulat">' + ikon('centang', 20) + '</span><div class="tumpuk-4"><strong>Semua beres</strong><span class="kecil redup">Tidak ada pengingat untuk saat ini.</span></div></div>') +
       '</section>';
 
-    var dd = BP.statusDanaDarurat();
-    var kartuDD = '<a class="kartu kartu-tautan tumpuk-8" href="#/budget?tab=dana-darurat">' +
-      '<div class="baris-antara"><strong>Dana darurat</strong><span class="kecil redup">' + (dd.basis > 0 ? 'Target awal ' + rp(dd.target.awal) : 'Target belum dihitung') + '</span></div>' +
-      ui.progres(dd.progresAwal, '', 'Progres dana darurat') +
-      '<span class="kecil redup">Terkumpul ' + nilaiTersembunyi(rp(dd.terkumpul)) + (dd.basis > 0 ? ' · ' + H.formatPersen(Math.min(dd.progresAwal, 9.99)) + ' dari target awal' : '. Catat pengeluaran agar target bisa dihitung.') + '</span></a>';
+    // Tujuan: dua yang paling cepat tercapai (tujuan pribadi dan dana darurat).
+    var calon = BP.tujuanAktif().map(function (g) {
+      var r = BP.rencanaTujuan(g, rw.saldo);
+      return {
+        judul: g.nama, href: '#/tujuan/detail?id=' + encodeURIComponent(g.id), progres: r.progres, terkumpul: r.terkumpul, target: g.target,
+        urut: r.tercapai ? '0000-00' : r.n ? r.bulanSelesai : '9999-99',
+        ket: r.tercapai ? 'Target terkumpul' : r.n ? H.namaBulan(r.bulanSelesai) : r.tanpaSetoran ? 'Setoran belum diisi' : 'Lebih dari 50 tahun'
+      };
+    });
+    var rdd = BP.rencanaDanaDarurat();
+    if (rdd.status.basis > 0) {
+      var rd = rdd.rencana;
+      calon.push({
+        judul: 'Dana darurat', href: '#/budget?tab=dana-darurat', progres: Math.min(1, rdd.status.progresAwal), terkumpul: rdd.status.terkumpul, target: rdd.status.target.awal,
+        urut: rd.tercapai ? '0000-00' : rd.n ? rd.bulanSelesai : '9999-99',
+        ket: rd.tercapai ? 'Target awal terkumpul' : rd.n ? H.namaBulan(rd.bulanSelesai) : 'Perkiraan muncul setelah ada pemasukan'
+      });
+    }
+    calon.sort(function (a, b) { return a.urut < b.urut ? -1 : a.urut > b.urut ? 1 : b.progres - a.progres; });
+    var bagianTujuan = '<section class="tumpuk-8" aria-labelledby="judulTujuan">' +
+      '<div class="judul-bagian"><h2 id="judulTujuan">Tujuan</h2><a class="tautan kecil" href="#/tujuan">Lihat semua (' + (BP.tujuanAktif().length + 2) + ')</a></div>' +
+      (calon.length ? '<div class="kartu-daftar">' + calon.slice(0, 2).map(function (x) {
+        return '<a class="baris-tujuan" href="' + x.href + '"><span class="baris-antara"><strong>' + esc(x.judul) + '</strong><strong class="angka">' + H.formatPersen(x.progres) + '</strong></span>' +
+          ui.progres(x.progres, '', 'Progres ' + x.judul) +
+          '<span class="kecil redup">' + (sembunyiSaldo ? '' : rp(x.terkumpul) + ' dari ' + rp(x.target) + ' · ') + esc(x.ket) + '</span></a>';
+      }).join('') + '</div>'
+        : '<a class="kartu kartu-tautan baris" href="#/tujuan/baru"><span class="ikon-bulat">' + ikon('bendera', 20) + '</span>' +
+          '<div class="isi-penuh tumpuk-4"><strong>Buat tujuan pertamamu</strong><span class="kecil redup">Motor, liburan, atau biaya kuliah. Budget+ menghitung setoran per bulan dan kapan tercapai.</span></div>' + ikon('kanan', 20) + '</a>') +
+      '</section>';
 
-    var terakhir = dt.transaksi.slice().sort(BP.urutTrx).slice(0, 5);
+    // Transaksi terakhir di buku kas, termasuk uang yang disisihkan ke atau diambil dari dompet di luar buku kas.
+    var peta = BP.petaBukuKas();
+    var terakhir = BP.aktivitas({ bukuKas: true }).slice(0, 5);
+    var adaLain = !terakhir.length && (dt.transaksi.length || dt.pindah.length);
     var bagianTrx = '<section class="tumpuk-8" aria-labelledby="judulTerakhir">' +
       '<div class="judul-bagian"><h2 id="judulTerakhir">Transaksi terakhir</h2>' + (terakhir.length ? '<a class="tautan kecil" href="#/riwayat">Lihat semua</a>' : '') + '</div>' +
-      (terakhir.length ? '<div class="kartu-daftar">' + terakhir.map(function (t) { return ui.barisTrx(t); }).join('') + '</div>' :
+      (terakhir.length ? '<div class="kartu-daftar">' + terakhir.map(function (x) { return ui.barisAktivitas(x, { peta: peta }); }).join('') + '</div>' :
+        adaLain ? '<div class="kartu">' + ui.kosong('dompet', 'Belum ada catatan di dompet buku kas', 'Catatanmu ada di dompet di luar buku kas. Lihat riwayatnya di halaman dompet masing-masing.',
+          '<a class="tombol tombol-garis" href="#/dompet">Lihat dompet</a>') + '</div> ' :
         '<div class="kartu">' + ui.kosong('catat', 'Belum ada catatan', 'Mulai dengan mencatat pemasukan atau pengeluaran pertamamu. Gaji dan tagihan rutin bisa dijadwalkan lewat Auto Catat.',
           '<div class="baris" style="flex-wrap:wrap;justify-content:center"><a class="tombol tombol-primer" href="#/catat">Catat transaksi</a><a class="tombol tombol-garis" href="#/auto-catat/jadwal">Atur Auto Catat</a></div>') + '</div>') +
       '</section>';
 
     var html = '<div class="dua-kolom">' +
-      '<div class="tumpuk-16">' + kepala + contoh + kisi + '</div>' +
-      '<div class="tumpuk-16">' + bagianPengingat + kartuDD + bagianTrx + '</div>' +
+      '<div class="tumpuk-16">' + kepala + contoh + bagianDompet + kisi + '</div>' +
+      '<div class="tumpuk-16">' + bagianPengingat + bagianTujuan + bagianTrx + '</div>' +
       '</div>';
 
     return {
@@ -468,37 +532,69 @@
   var drafCatat = null;
   function simpanDraf() {
     var f = document.querySelector('form[data-form="catat"]');
-    if (!f || f.elements.idTrx) return;
+    if (!f || f.elements.idTrx || f.elements.asalDompet) return;
     drafCatat = {
       jenis: BP.nilaiRadio(f, 'jenis'), kategori: BP.nilaiRadio(f, 'kategori'),
-      nominal: BP.nilaiUang(f.elements.nominal), tanggal: f.elements.tanggal.value, catatan: f.elements.catatan.value
+      nominal: BP.nilaiUang(f.elements.nominal), tanggal: f.elements.tanggal.value, catatan: f.elements.catatan.value,
+      dompet: f.elements.dompet ? f.elements.dompet.value : null
     };
     if (!drafCatat.nominal && !drafCatat.catatan.trim()) drafCatat = null;
   }
 
+  // Papan angka dipakai bersama oleh Catat dan Pindah. pasangPapan mengembalikan isian nominal.
+  BP.papanAngka = papanAngka;
+  BP.pasangPapan = function (main) {
+    var inp = main.querySelector('#nominal');
+    if (!inp) return null;
+    // Di HP, papan angka Budget+ menggantikan keyboard bawaan agar tidak menutupi layar.
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) inp.setAttribute('inputmode', 'none');
+    pasangTekanLama(main);
+    // Tombol papan angka tidak mengambil fokus, jadi Enter tetap menyimpan dan ketikan tetap masuk ke nominal.
+    var papan = main.querySelector('.papan-angka');
+    if (papan) papan.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    document.addEventListener('keydown', ketikDiCatat);
+    var kartu = main.querySelector('.kartu-nominal');
+    if (kartu) kartu.addEventListener('click', function (e) { if (e.target !== inp) { try { inp.focus({ preventScroll: true }); } catch (x) { inp.focus(); } } });
+    return inp;
+  };
+
+  // Dari segmen Pindah kembali ke Catat: isian yang belum disimpan tetap ada, jenisnya mengikuti pilihan.
+  BP.keCatatJenis = function (jenis) {
+    if (drafCatat) { drafCatat.jenis = jenis; BP.ganti('#/catat'); } else BP.ganti('#/catat?jenis=' + jenis);
+  };
+
   hal.catat = function (q) {
     var t = q.id ? BP.cariTrx(q.id) : null;
     if (q.id && !t) return ui.tidakDitemukan('Transaksi tidak ditemukan', 'Mungkin sudah dihapus.', '#/riwayat', 'Ke Riwayat', 'beranda m-riwayat');
-    var dr = !t && !q.jenis && !q.nominal && !q.kategori && !q.catatan ? drafCatat : null;
+    // Dibuka dari detail dompet (?dompet=): layar turunan, dompet itu langsung terpilih, kembali ke detailnya.
+    var wAsal = !t && q.dompet ? BP.cariDompet(q.dompet) : null;
+    if (wAsal && (wAsal.dihapus || wAsal.arsip)) wAsal = null;
+    var anak = !!wAsal;
+    var dr = !t && !anak && !q.jenis && !q.nominal && !q.kategori && !q.catatan ? drafCatat : null;
     var jenis = t ? t.jenis : dr ? (dr.jenis === 'masuk' ? 'masuk' : 'keluar') : (q.jenis === 'masuk' ? 'masuk' : 'keluar');
     var kat = t ? t.kategori : dr ? dr.kategori : (q.kategori || '');
     var nominal = t ? t.nominal : dr ? dr.nominal : (H.parseAngka(q.nominal) || 0);
     var tanggal = t ? t.tanggal : dr && H.validISO(dr.tanggal) ? dr.tanggal : (H.validISO(q.tanggal) ? q.tanggal : BP.hariIni());
     var catatan = t ? t.catatan : dr ? (dr.catatan || '').slice(0, 120) : (q.catatan || '').slice(0, 120);
+    var dompetId = t ? t.dompetId : wAsal ? wAsal.id : dr && BP.dompetBisaDipakai(dr.dompet) ? dr.dompet : BP.dompetPilihan();
     var katAwal = BP.kategori(jenis).some(function (k) { return k.nama === kat; }) ? kat : BP.kategori(jenis)[0].nama;
 
     var tautan = '';
     if (t && t.sumber === 'auto') tautan += ui.kotakInfo('Transaksi ini dibuat dari jadwal Auto Catat.', '', 'ulang');
     if (t && t.splitId) tautan += ui.kotakInfo('Transaksi ini adalah bagianmu dari <a href="#/split-bill/detail?id=' + encodeURIComponent(t.splitId) + '">split bill</a>.', '', 'struk');
     if (t && t.zakatId) tautan += ui.kotakInfo('Transaksi ini terhubung dengan riwayat zakat. Nominal di riwayat zakat tidak ikut berubah.', 'emas', 'zakat');
-    if (t && t.jenis === 'masuk') {
+    if (t && t.jenis === 'masuk' && BP.diBukuKas(t)) {
       tautan += BP.alokasiUntuk(t.id) ? ui.kotakInfo('Pemasukan ini sudah dibagi. <a href="#/alokasi/usulan?trx=' + encodeURIComponent(t.id) + '">Lihat pembagiannya</a>.', '', 'budget')
         : ui.kotakInfo('Pemasukan ini belum dibagi. <a href="#/alokasi/usulan?trx=' + encodeURIComponent(t.id) + '">Lihat usulan alokasi</a>.', '', 'budget');
     }
+    // Mengubah transaksi tetap dua pilihan. Catat baru punya pilihan ketiga, Pindah antardompet.
+    var opsiJenis = [['keluar', 'Pengeluaran'], ['masuk', 'Pemasukan']];
+    if (!t) opsiJenis.push(['pindah', 'Pindah']);
 
     var html = '<form class="form-catat" data-form="catat" novalidate>' + (t ? '<input type="hidden" name="idTrx" value="' + esc(t.id) + '">' : '') +
+      (anak ? '<input type="hidden" name="asalDompet" value="' + esc(wAsal.id) + '">' : '') +
       '<div class="kiri tumpuk-16">' +
-        '<div class="segmen" role="radiogroup" aria-label="Jenis transaksi">' + ui.radioSegmen('jenis', [['keluar', 'Pengeluaran'], ['masuk', 'Pemasukan']], jenis, 'jenis-catat') + '</div>' +
+        '<div class="segmen" role="radiogroup" aria-label="Jenis transaksi">' + ui.radioSegmen('jenis', opsiJenis, jenis, 'jenis-catat') + '</div>' +
         '<div class="kartu-nominal"><span class="ikon-kotak" id="ikonNominal" aria-hidden="true">' + ikon(BP.ikonKategori(katAwal, jenis), 24) + '</span>' +
           '<div class="isi-nominal"><label for="nominal">Nominal</label><div class="baris-nominal"><b aria-hidden="true">Rp</b>' +
           '<input class="input-nominal" id="nominal" name="nominal" data-uang inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="0" value="' + (nominal ? H.formatAngka(nominal) : '') + '" aria-describedby="galatCatat"></div></div></div>' +
@@ -506,40 +602,33 @@
         '<div class="baris-kecil">' +
           '<label class="kolom-ikon">' + ikon('kalender', 18) + '<span class="sr">Tanggal</span><input class="isian" type="date" name="tanggal" value="' + tanggal + '" required></label>' +
           '<label class="kolom-ikon">' + ikon('pensil', 18) + '<span class="sr">Catatan</span><input class="isian" name="catatan" maxlength="120" placeholder="Catatan (opsional)" value="' + esc(catatan) + '" enterkeyhint="done"></label>' +
-        '</div>' + tautan +
+        '</div>' +
+        ui.pilihDompet({ nama: 'dompet', label: labelDompet(jenis), terpilih: dompetId, bolehDihapus: !!t, ringkas: true }) + tautan +
       '</div>' +
       '<div class="kanan-catat tumpuk">' + papanAngka() +
         '<p class="galat" id="galatCatat" role="alert"></p>' +
         '<button class="tombol tombol-primer tombol-penuh" type="submit">' + ikon('centang', 20) + (t ? 'Simpan perubahan' : 'Simpan') + '</button>' +
         (t ? '<button class="tombol tombol-bahaya tombol-penuh" type="button" data-aksi="hapus-trx" data-id="' + esc(t.id) + '">' + ikon('sampah', 18) + 'Hapus transaksi</button>'
           : (dr ? '<button type="button" class="tautan kecil" data-aksi="kosongkan-catat" style="align-self:center">Kosongkan isian</button>' : '') +
-            '<a class="tautan kecil" href="#/auto-catat/jadwal" style="align-self:center">Transaksi rutin? Jadwalkan lewat Auto Catat</a>') +
+            (anak ? '' : '<a class="tautan kecil" href="#/auto-catat/jadwal" style="align-self:center">Transaksi rutin? Jadwalkan lewat Auto Catat</a>')) +
       '</div></form>';
 
     var o = {
       judul: t ? 'Ubah transaksi' : 'Catat transaksi', nav: 'catat m-catat', html: html,
       setelah: function (main) {
-        var inp = main.querySelector('#nominal');
-        if (!inp) return;
-        // Di HP, papan angka Budget+ menggantikan keyboard bawaan agar tidak menutupi layar.
-        if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) inp.setAttribute('inputmode', 'none');
-        pasangTekanLama(main);
-        // Tombol papan angka tidak mengambil fokus, jadi Enter tetap menyimpan dan ketikan tetap masuk ke nominal.
-        var papan = main.querySelector('.papan-angka');
-        if (papan) papan.addEventListener('mousedown', function (e) { e.preventDefault(); });
-        document.addEventListener('keydown', ketikDiCatat);
-        var kartu = main.querySelector('.kartu-nominal');
-        if (kartu) kartu.addEventListener('click', function (e) { if (e.target !== inp) { try { inp.focus({ preventScroll: true }); } catch (x) { inp.focus(); } } });
-        if (!t) {
-          var f = inp.form;
-          f.addEventListener('input', simpanDraf);
-          f.addEventListener('change', simpanDraf);
-          try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); }
+        var inp = BP.pasangPapan(main);
+        if (!inp || t) return;
+        if (!anak) {
+          inp.form.addEventListener('input', simpanDraf);
+          inp.form.addEventListener('change', simpanDraf);
         }
+        try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); }
       }
     };
-    // Catat baru adalah tab (bisa digeser ke tab lain). Mengubah transaksi adalah layar turunan.
-    if (t) { o.kembali = '#/riwayat'; o.tanpaNav = true; } else o.judulAtas = true;
+    // Catat baru adalah tab (bisa digeser ke tab lain). Mengubah transaksi dan Catat dari detail dompet adalah layar turunan.
+    if (t) { o.kembali = '#/riwayat'; o.tanpaNav = true; }
+    else if (anak) { o.kembali = '#/dompet/detail?id=' + encodeURIComponent(wAsal.id); o.tanpaNav = true; }
+    else o.judulAtas = true;
     return o;
   };
 
@@ -571,7 +660,7 @@
       clearTimeout(timer);
       timer = setTimeout(function () {
         var inp = document.getElementById('nominal');
-        if (inp) inp.value = '';
+        if (inp) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); }
         simpanDraf();
         lewatiKlikHapus = true;
         try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) { /* abaikan */ }
@@ -600,6 +689,8 @@
     inp.removeAttribute('aria-invalid');
     var g = document.getElementById('galatCatat');
     if (g) g.textContent = '';
+    // Beri tahu halaman (misalnya Pindah menghitung ulang saldo) dan simpan draf.
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
     simpanDraf();
   };
 
@@ -612,6 +703,13 @@
   }
 
   BP.saatGanti['jenis-catat'] = function (el) {
+    if (el.value === 'pindah') {
+      var fa = el.form, asal = fa && fa.elements.asalDompet ? fa.elements.asalDompet.value : '';
+      BP.ganti(asal ? '#/pindah?dari=' + encodeURIComponent(asal) : '#/pindah');
+      return;
+    }
+    var lab = document.getElementById('pilih-dompet-label');
+    if (lab) lab.textContent = labelDompet(el.value);
     var kisi = document.getElementById('kisiKategori');
     if (!kisi) return;
     var cur = kisi.querySelector('input:checked');
@@ -635,10 +733,12 @@
     if (!H.validISO(tanggal)) return galat(f, 'Pilih tanggal yang valid.', f.elements.tanggal);
     var dt = d();
     var idLama = f.elements.idTrx ? f.elements.idTrx.value : '';
-    if (idLama) {
-      var t = BP.cariTrx(idLama);
-      if (!t) { BP.toast('Transaksi tidak ditemukan.'); BP.ganti('#/riwayat'); return; }
-      t.jenis = jenis; t.nominal = nominal; t.kategori = kategori; t.tanggal = tanggal; t.catatan = catatan;
+    var t = idLama ? BP.cariTrx(idLama) : null;
+    if (idLama && !t) { BP.toast('Transaksi tidak ditemukan.'); BP.ganti('#/riwayat'); return; }
+    var dompetId = BP.dompetDariForm(f, 'dompet', t ? t.dompetId : null);
+    if (!dompetId) return galat(f, 'Pilih dompet terlebih dahulu.', f.elements.dompet);
+    if (t) {
+      t.jenis = jenis; t.nominal = nominal; t.kategori = kategori; t.tanggal = tanggal; t.catatan = catatan; t.dompetId = dompetId;
       var al = BP.alokasiUntuk(t.id);
       if (al) {
         if (jenis === 'masuk') al.pendapatan = nominal;
@@ -649,17 +749,23 @@
       BP.kembali('#/riwayat');
       return;
     }
-    var baru = { id: BP.uid(), jenis: jenis, nominal: nominal, kategori: kategori, tanggal: tanggal, catatan: catatan, sumber: 'manual', jadwalId: null, splitId: null, zakatId: null, dibuat: Date.now() };
+    var baru = { id: BP.uid(), jenis: jenis, nominal: nominal, kategori: kategori, tanggal: tanggal, catatan: catatan, sumber: 'manual', jadwalId: null, splitId: null, zakatId: null, dompetId: dompetId, dibuat: Date.now() };
     dt.transaksi.push(baru);
+    dt.pengaturan.dompetTerakhir = dompetId;
     BP.simpan();
     drafCatat = null;
-    if (jenis === 'masuk') {
-      BP.toast('Pemasukan ' + rp(nominal) + ' tersimpan. Ini usulan pembagiannya.', 'centang');
+    var w = BP.cariDompet(dompetId), luar = !!(w && !w.bukuKas);
+    var di = w && BP.dompetAda().length > 1 ? ' di ' + w.nama : '';
+    var asal = f.elements.asalDompet ? f.elements.asalDompet.value : '';
+    // Pemasukan di dompet buku kas langsung ditawari pembagian (robo budgeting). Di luar buku kas tidak dibagi.
+    if (jenis === 'masuk' && !luar) {
+      BP.toast('Pemasukan ' + rp(nominal) + ' tersimpan' + di + '. Ini usulan pembagiannya.', 'centang');
       BP.ganti('#/alokasi/usulan?trx=' + encodeURIComponent(baru.id));
-    } else {
-      BP.toast('Pengeluaran ' + rp(nominal) + ' tersimpan', 'centang');
-      BP.ganti('#/beranda');
+      return;
     }
+    BP.toast((jenis === 'masuk' ? 'Pemasukan ' : 'Pengeluaran ') + rp(nominal) + ' tersimpan' + di + (luar ? ' (di luar buku kas)' : ''), 'centang');
+    if (asal) BP.kembali('#/dompet/detail?id=' + encodeURIComponent(asal));
+    else BP.ganti('#/beranda');
   };
 
   aksi['hapus-trx'] = function (el) {
@@ -680,45 +786,77 @@
 
   /* ================= B-03 · Riwayat ================= */
 
+  // Lingkup Riwayat dan Ringkasan: buku kas (bawaan) atau satu dompet (?dompet=id).
+  function lingkupDompet(q) {
+    var w = q.dompet ? BP.cariDompet(q.dompet) : null;
+    return w && !w.dihapus ? w : null;
+  }
+  // Deret pilihan dompet. Berganti pilihan menimpa entri riwayat (bukan halaman baru).
+  function chipDompet(rute, bulan, w, tambahan, labelBukuKas) {
+    var L = BP.dompetAda();
+    if (L.length < 2) return '';
+    var dasar = '#/' + rute + '?bulan=' + bulan + (tambahan ? '&' + tambahan : '');
+    function chip(href, label, aktif, wd) {
+      return '<a class="chip' + (wd ? ' dw-' + wd.warna : '') + '" href="' + href + '"' + (aktif ? ' aria-current="page"' : '') + '>' + (wd ? '<i aria-hidden="true"></i>' : '') + esc(label) + '</a>';
+    }
+    return '<nav class="deret-chip" data-tanpa-geser aria-label="Pilih dompet">' + chip(dasar, labelBukuKas || 'Buku kas', !w) +
+      L.map(function (x) { return chip(dasar + '&dompet=' + encodeURIComponent(x.id), x.nama + (x.arsip ? ' (arsip)' : ''), !!w && w.id === x.id, x); }).join('') + '</nav>';
+  }
+  function geserKeChip(main) {
+    var deret = main.querySelector('.deret-chip'), c = deret && deret.querySelector('[aria-current]');
+    if (c) deret.scrollLeft = Math.max(0, c.offsetLeft - (deret.clientWidth - c.offsetWidth) / 2);
+  }
+
   hal.riwayat = function (q) {
     var bulan = ui.bulanDariQuery(q);
-    var jenis = q.jenis === 'masuk' || q.jenis === 'keluar' ? q.jenis : '';
-    var semua = H.dalamBulan(d().transaksi, bulan).sort(BP.urutTrx);
-    var rb = H.ringkasBulan(d().transaksi, bulan);
-    var daftar = jenis ? semua.filter(function (t) { return t.jenis === jenis; }) : semua;
+    var w = lingkupDompet(q);
+    var banyak = BP.dompetAda().length > 1;
+    var jenis = q.jenis === 'masuk' || q.jenis === 'keluar' || (q.jenis === 'pindah' && banyak) ? q.jenis : '';
+    var peta = BP.petaBukuKas();
+    var semua = BP.aktivitas(w ? { dompetId: w.id, bulan: bulan } : { bukuKas: true, bulan: bulan });
+    var masuk = 0, keluar = 0;
+    semua.forEach(function (x) { if (x.jenis === 'trx') { if (x.data.jenis === 'masuk') masuk += x.data.nominal; else keluar += x.data.nominal; } });
+    var daftar = jenis ? semua.filter(function (x) { return jenis === 'pindah' ? x.jenis === 'pindah' : x.jenis === 'trx' && x.data.jenis === jenis; }) : semua;
+    var qd = w ? 'dompet=' + encodeURIComponent(w.id) : '';
     function saring(nilai, label) {
-      return '<a href="#/riwayat?bulan=' + bulan + (nilai ? '&jenis=' + nilai : '') + '"' + (nilai === jenis ? ' aria-current="page"' : '') + '>' + label + '</a>';
+      return '<a href="#/riwayat?bulan=' + bulan + (nilai ? '&jenis=' + nilai : '') + (qd ? '&' + qd : '') + '"' + (nilai === jenis ? ' aria-current="page"' : '') + '>' + label + '</a>';
     }
-    var html = '<div class="tumpuk-16 sempit">' + ui.pilihBulan('riwayat', bulan, jenis ? 'jenis=' + jenis : '') +
+    var html = '<div class="tumpuk-16 sempit">' + ui.pilihBulan('riwayat', bulan, [jenis ? 'jenis=' + jenis : '', qd].filter(Boolean).join('&')) +
+      chipDompet('riwayat', bulan, w, jenis ? 'jenis=' + jenis : '') +
       '<div class="kisi-2">' +
-        '<div class="kartu tumpuk-4"><span class="label redup">Pemasukan</span><strong class="angka primer">' + rp(rb.masuk) + '</strong></div>' +
-        '<div class="kartu tumpuk-4"><span class="label redup">Pengeluaran</span><strong class="angka merah">' + rp(rb.keluar) + '</strong></div>' +
+        '<div class="kartu tumpuk-4"><span class="label redup">Pemasukan</span><strong class="angka primer">' + rp(masuk) + '</strong></div>' +
+        '<div class="kartu tumpuk-4"><span class="label redup">Pengeluaran</span><strong class="angka merah">' + rp(keluar) + '</strong></div>' +
       '</div>' +
-      '<nav class="segmen" aria-label="Saring jenis transaksi">' + saring('', 'Semua') + saring('masuk', 'Pemasukan') + saring('keluar', 'Pengeluaran') + '</nav>';
+      '<nav class="segmen" aria-label="Saring jenis catatan">' + saring('', 'Semua') + saring('masuk', 'Pemasukan') + saring('keluar', 'Pengeluaran') + (banyak ? saring('pindah', 'Pindah') : '') + '</nav>';
     if (semua.length > 6) {
-      html += '<label class="kolom-ikon">' + ikon('cari', 18) + '<span class="sr">Cari transaksi</span><input class="isian" type="search" placeholder="Cari catatan atau kategori" data-ubah="cari-riwayat" autocomplete="off"></label>';
+      html += '<label class="kolom-ikon">' + ikon('cari', 18) + '<span class="sr">Cari catatan</span><input class="isian" type="search" placeholder="Cari catatan atau kategori" data-ubah="cari-riwayat" autocomplete="off"></label>';
     }
     if (!daftar.length) {
-      html += ui.kosong('dokumen', 'Belum ada transaksi', 'Tidak ada ' + (jenis === 'masuk' ? 'pemasukan' : jenis === 'keluar' ? 'pengeluaran' : 'transaksi') + ' di ' + H.namaBulan(bulan) + '.', '<a class="tombol tombol-primer" href="#/catat' + (jenis ? '?jenis=' + jenis : '') + '">Catat transaksi</a>');
+      var apa = jenis === 'masuk' ? 'pemasukan' : jenis === 'keluar' ? 'pengeluaran' : jenis === 'pindah' ? 'catatan pindah' : 'catatan';
+      var di = w ? ' di ' + w.nama : banyak ? ' di dompet buku kas' : '';
+      var tombol = jenis === 'pindah' ? '<a class="tombol tombol-primer" href="#/pindah' + (w ? '?dari=' + encodeURIComponent(w.id) : '') + '">Pindah saldo</a>'
+        : '<a class="tombol tombol-primer" href="#/catat' + (w ? '?dompet=' + encodeURIComponent(w.id) + (jenis ? '&jenis=' + jenis : '') : jenis ? '?jenis=' + jenis : '') + '">Catat transaksi</a>';
+      html += ui.kosong('dokumen', 'Belum ada ' + apa, 'Tidak ada ' + apa + esc(di) + ' pada ' + H.namaBulan(bulan) + '.', tombol);
     } else {
       var grup = {}, urutan = [];
-      daftar.forEach(function (t) {
-        if (!grup[t.tanggal]) { grup[t.tanggal] = []; urutan.push(t.tanggal); }
-        grup[t.tanggal].push(t);
+      daftar.forEach(function (x) {
+        if (!grup[x.tanggal]) { grup[x.tanggal] = []; urutan.push(x.tanggal); }
+        grup[x.tanggal].push(x);
       });
       html += urutan.map(function (tg) {
         var g = grup[tg];
-        var bersih = g.reduce(function (a, t) { return a + (t.jenis === 'masuk' ? t.nominal : -t.nominal); }, 0);
+        // Selisih harian dari sudut pandang lingkup ini: pindah sesama dompet buku kas tidak mengubah saldo buku kas.
+        var bersih = g.reduce(function (a, x) { return a + BP.efekAktivitas(x, w ? w.id : null, peta); }, 0);
         return '<section class="tumpuk-8 grup-tanggal"><div class="baris-antara"><h2 class="judul-kecil">' + H.formatTanggal(tg, 'panjang') + '</h2>' +
           '<span class="kecil redup angka">' + rp(bersih, true) + '</span></div>' +
-          '<div class="kartu-daftar">' + g.map(function (t) { return ui.barisTrx(t); }).join('') + '</div></section>';
+          '<div class="kartu-daftar">' + g.map(function (x) { return ui.barisAktivitas(x, { dompetId: w ? w.id : null, peta: peta }); }).join('') + '</div></section>';
       }).join('');
       html += '<p class="kecil redup tengah" id="hasilCari" aria-live="polite"></p>';
     }
     html += '</div>';
     return {
-      judul: 'Riwayat', kembali: '#/beranda', nav: 'beranda m-riwayat', html: html,
-      aksiAtas: '<a class="tombol-ikon" href="#/catat" aria-label="Catat transaksi">' + ikon('tambah', 22) + '</a>'
+      judul: 'Riwayat', kembali: '#/beranda', nav: 'beranda m-riwayat', html: html, setelah: geserKeChip,
+      aksiAtas: '<a class="tombol-ikon" href="#/catat' + (w ? '?dompet=' + encodeURIComponent(w.id) : '') + '" aria-label="Catat transaksi">' + ikon('tambah', 22) + '</a>'
     };
   };
 
@@ -736,42 +874,133 @@
       tampil += ada;
     });
     var info = document.getElementById('hasilCari');
-    if (info) info.textContent = kata ? (tampil ? tampil + ' transaksi cocok' : 'Tidak ada transaksi yang cocok') : '';
+    if (info) info.textContent = kata ? (tampil ? tampil + ' catatan cocok' : 'Tidak ada catatan yang cocok') : '';
   };
 
   /* ================= B-03 · Ringkasan bulanan ================= */
 
+  function batangKategori(daftar) {
+    return '<div class="daftar-batang">' + daftar.map(function (k) {
+      return '<div class="tumpuk-8"><div class="baris-antara"><span class="baris" style="gap:8px"><span class="ikon-bulat" style="width:28px;height:28px">' + ikon(BP.ikonKategori(k.nama, 'keluar'), 16) + '</span><strong>' + esc(k.nama) + '</strong></span>' +
+        '<span class="angka"><strong>' + rp(k.nominal) + '</strong> <span class="kecil redup">' + H.formatPersen(k.porsi) + '</span></span></div>' +
+        '<div class="batang" aria-hidden="true"><span style="width:' + (k.porsi * 100).toFixed(1) + '%"></span></div></div>';
+    }).join('') + '</div>';
+  }
+  function barisNilai(label, nilai, kelas) {
+    return '<div class="baris-antara"><span>' + label + '</span><strong class="angka ' + (kelas || '') + '">' + nilai + '</strong></div>';
+  }
+  function teksJatah(n, jatah) {
+    if (!(jatah > 0)) return '';
+    if (Math.abs(n - jatah) < 1000) return ' · sesuai jatah';
+    return n < jatah ? ' · kurang ' + rp(jatah - n) + ' dari jatah' : ' · lebih dari jatah';
+  }
+  function persenPos(kunci, bawaan) {
+    var p = PAR.alokasi.pos.filter(function (x) { return x.kunci === kunci; })[0];
+    return p ? p.persen : bawaan;
+  }
+
+  // Ringkasan satu dompet: perubahan saldo bulan itu dan pengeluaran per kategori.
+  function ringkasanDompet(w, bulan) {
+    var dt = d(), masuk = 0, keluar = 0, pMasuk = 0, pKeluar = 0, sesuai = 0, trx = [];
+    dt.transaksi.forEach(function (t) {
+      if (t.dompetId !== w.id || t.tanggal.slice(0, 7) !== bulan) return;
+      trx.push(t);
+      if (t.jenis === 'masuk') masuk += t.nominal; else keluar += t.nominal;
+    });
+    dt.pindah.forEach(function (p) {
+      if (p.tanggal.slice(0, 7) !== bulan) return;
+      if (p.ke === w.id) pMasuk += p.nominal;
+      if (p.dari === w.id) pKeluar += p.nominal;
+    });
+    dt.penyesuaian.forEach(function (x) { if (x.dompetId === w.id && x.tanggal.slice(0, 7) === bulan) sesuai += x.selisih; });
+    var hrefDetail = '#/dompet/detail?id=' + encodeURIComponent(w.id);
+    if (!(trx.length || pMasuk || pKeluar || sesuai)) {
+      return ui.kosong('grafik', 'Belum ada catatan di ' + esc(w.nama), 'Pada ' + H.namaBulan(bulan) + ' belum ada transaksi atau pindah di dompet ini.',
+        w.arsip ? '<a class="tombol tombol-garis" href="' + hrefDetail + '">Detail dompet</a>' : '<a class="tombol tombol-primer" href="#/catat?dompet=' + encodeURIComponent(w.id) + '">Catat transaksi</a>');
+    }
+    var ubah = masuk - keluar + pMasuk - pKeluar + sesuai;
+    var rb = H.ringkasBulan(trx, bulan);
+    var html = '<section class="kartu tumpuk-8" aria-labelledby="judulUbah"><div class="baris">' + ui.ikonDompet(w) +
+        '<div class="isi-penuh tumpuk-4"><span class="label redup" id="judulUbah">Perubahan saldo ' + esc(w.nama) + '</span>' +
+        '<strong class="besar angka' + (ubah < 0 ? ' merah' : '') + '">' + rp(ubah, true) + '</strong></div></div>' +
+      '<div class="tumpuk-8">' + barisNilai('Pemasukan', rp(masuk)) + barisNilai('Pengeluaran', rp(-keluar), keluar ? 'merah' : '') +
+        (pMasuk ? barisNilai('Pindah masuk', rp(pMasuk, true)) : '') + (pKeluar ? barisNilai('Pindah keluar', rp(-pKeluar)) : '') +
+        (sesuai ? barisNilai('Penyesuaian saldo', rp(sesuai, true)) : '') + '</div>' +
+      '<p class="kecil redup">Saldo sekarang ' + rp(BP.saldoDompet()[w.id] || 0) + (w.bukuKas ? '. Dompet ini dihitung di buku kas.' : '. Dompet ini di luar buku kas, jadi tidak menambah saldo buku kas.') + '</p></section>';
+    if (rb.kategori.length) html += '<section class="kartu tumpuk-16"><h2>Pengeluaran per kategori</h2>' + batangKategori(rb.kategori) + '</section>';
+    html += '<div class="aksi-dua"><a class="tombol tombol-garis" href="' + hrefDetail + '">Detail dompet</a><a class="tombol tombol-lembut" href="#/riwayat?bulan=' + bulan + '&dompet=' + encodeURIComponent(w.id) + '">Lihat transaksi</a></div>';
+    return html;
+  }
+
+  // B-03 dengan F-08: sisa di buku kas = pemasukan − pengeluaran − disisihkan + diambil dari tabungan.
   hal.ringkasan = function (q) {
     var bulan = ui.bulanDariQuery(q);
-    var rb = H.ringkasBulan(d().transaksi, bulan);
+    var w = lingkupDompet(q);
+    var rw = BP.ringkasDompet();
+    var bIni = BP.bulanIni();
+    var html = '<div class="tumpuk-16 sempit">' + ui.pilihBulan('ringkasan', bulan, w ? 'dompet=' + encodeURIComponent(w.id) : '') +
+      chipDompet('ringkasan', bulan, w, '', 'Buku kas (' + rw.jumlahBukuKas + ' dompet)');
+    var o = { judul: 'Ringkasan bulanan', kembali: '#/beranda', nav: 'beranda m-ringkasan', setelah: geserKeChip };
+    if (w) { o.html = html + ringkasanDompet(w, bulan) + '</div>'; return o; }
+    var trx = BP.trxBukuKas();
+    var rb = H.ringkasBulan(trx, bulan);
     var bLalu = H.tambahBulan(bulan, -1);
-    var lalu = H.ringkasBulan(d().transaksi, bLalu);
-    function stat(label, nilai, kelas) {
-      return '<div class="kartu tumpuk-4" style="padding:12px"><span class="label redup">' + label + '</span><strong class="angka ' + (kelas || '') + '">' + nilai + '</strong></div>';
+    var lalu = H.ringkasBulan(trx, bLalu);
+    var peta = BP.petaBukuKas(), sisih = 0, ambil = 0, keDompet = {};
+    d().pindah.forEach(function (p) {
+      if (p.tanggal.slice(0, 7) !== bulan) return;
+      var j = BP.jenisPindah(p, peta);
+      if (j === 'sisih') { sisih += p.nominal; keDompet[p.ke] = (keDompet[p.ke] || 0) + p.nominal; }
+      else if (j === 'ambil') ambil += p.nominal;
+    });
+    if (!rb.jumlah && !sisih && !ambil) {
+      o.html = html + ui.kosong('grafik', 'Belum ada catatan di ' + H.namaBulan(bulan), 'Ringkasan muncul setelah ada transaksi di bulan ini.', '<a class="tombol tombol-primer" href="#/catat">Catat transaksi</a>') + '</div>';
+      return o;
     }
-    var html = '<div class="tumpuk-16 sempit">' + ui.pilihBulan('ringkasan', bulan) +
-      '<div class="kisi-3">' + stat('Pemasukan', rp(rb.masuk), 'primer') + stat('Pengeluaran', rp(rb.keluar), 'merah') + stat('Selisih', rp(rb.selisih), rb.selisih < 0 ? 'merah' : '') + '</div>';
-    if (!rb.jumlah) {
-      html += ui.kosong('grafik', 'Belum ada catatan di ' + H.namaBulan(bulan), 'Ringkasan muncul setelah ada transaksi di bulan ini.', '<a class="tombol tombol-primer" href="#/catat">Catat transaksi</a>');
-      return { judul: 'Ringkasan bulanan', kembali: '#/beranda', nav: 'beranda m-ringkasan', html: html + '</div>' };
-    }
+    var sisa = rb.masuk - rb.keluar - sisih + ambil;
+    var adaLuar = rw.jumlahLuar > 0 || sisih > 0 || ambil > 0;
+    html += '<section class="kartu tumpuk-8" aria-labelledby="judulSisa"><span class="label redup" id="judulSisa">Sisa di buku kas ' + (bulan === bIni ? 'bulan ini' : H.namaBulan(bulan)) + '</span>' +
+      '<strong class="besar angka' + (sisa < 0 ? ' merah' : '') + '">' + rp(sisa, true) + '</strong>' +
+      '<div class="tumpuk-8">' + barisNilai('Pemasukan', rp(rb.masuk)) + barisNilai('Pengeluaran', rp(-rb.keluar), rb.keluar ? 'merah' : '') +
+        (adaLuar ? barisNilai('Disisihkan', rp(-sisih)) : '') + (ambil ? barisNilai('Diambil dari tabungan', rp(ambil, true)) : '') + '</div>' +
+      (adaLuar ? '<p class="kecil redup">Sisa = pemasukan − pengeluaran − yang disisihkan ke dompet di luar buku kas' + (ambil ? ' + yang diambil dari tabungan' : '') + '. Pindah sesama dompet buku kas tidak dihitung.</p>' : '') +
+      '</section>';
     var kalimat = [];
-    if (bulan === BP.bulanIni()) kalimat.push('Bulan berjalan, data sampai hari ini.');
+    if (bulan === bIni) kalimat.push('Bulan berjalan, data sampai hari ini.');
     if (rb.masuk > 0) kalimat.push('Pengeluaran ' + H.formatPersen(rb.keluar / rb.masuk) + ' dari pemasukan.');
-    if (lalu.keluar > 0 && rb.keluar > 0 && bulan !== BP.bulanIni()) {
+    if (lalu.keluar > 0 && rb.keluar > 0 && bulan !== bIni) {
       var ubah = (rb.keluar - lalu.keluar) / lalu.keluar;
       kalimat.push(Math.abs(ubah) < 0.005 ? 'Pengeluaran sama dengan ' + H.namaBulanSaja(bLalu) + '.' : 'Pengeluaran ' + (ubah > 0 ? 'naik ' : 'turun ') + H.formatPersen(Math.abs(ubah)) + ' dibanding ' + H.namaBulanSaja(bLalu) + '.');
     }
     if (kalimat.length) html += '<p class="redup">' + kalimat.join(' ') + '</p>';
-    if (rb.kategori.length) {
-      html += '<section class="kartu tumpuk-16"><h2>Pengeluaran per kategori</h2><div class="daftar-batang">' + rb.kategori.map(function (k) {
-        return '<div class="tumpuk-8"><div class="baris-antara"><span class="baris" style="gap:8px"><span class="ikon-bulat" style="width:28px;height:28px">' + ikon(BP.ikonKategori(k.nama, 'keluar'), 16) + '</span><strong>' + esc(k.nama) + '</strong></span>' +
-          '<span class="angka"><strong>' + rp(k.nominal) + '</strong> <span class="kecil redup">' + H.formatPersen(k.porsi) + '</span></span></div>' +
-          '<div class="batang" aria-hidden="true"><span style="width:' + (k.porsi * 100).toFixed(1) + '%"></span></div></div>';
-      }).join('') + '</div></section>';
+    // Rasio menabung: yang disisihkan ÷ pemasukan, dibanding anjuran OJK minimal 10%.
+    if (adaLuar && rb.masuk > 0) {
+      var batasMin = PAR.arusKas.batas.tabunganMin, rasio = sisih / rb.masuk;
+      html += rasio >= batasMin
+        ? ui.kotakInfo('Kamu menyisihkan ' + H.formatPersen(rasio) + ' dari pemasukan. Anjuran OJK minimal ' + H.formatPersen(batasMin) + ', jadi kebiasaan menabungmu sudah baik.', '', 'celengan')
+        : ui.kotakInfo('Kamu baru menyisihkan ' + H.formatPersen(rasio) + ' dari pemasukan. Anjuran OJK minimal ' + H.formatPersen(batasMin) + ' atau ' + rp(Math.ceil(rb.masuk * batasMin)) + '.' +
+          (bulan === bIni ? ' <a href="#/pindah">Sisihkan ke dompet tabungan</a>.' : ''), 'peringatan');
     }
+    var ids = Object.keys(keDompet).sort(function (a, b) { return keDompet[b] - keDompet[a]; });
+    if (ids.length) {
+      var dt = d(), pDD = persenPos('danaDarurat', 0.15), pP = persenPos('pensiun', 0.10);
+      html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Disisihkan ' + (bulan === bIni ? 'bulan ini' : H.namaBulanSaja(bulan)) + '</h2><strong class="angka">' + rp(sisih) + '</strong></div><div class="kartu-daftar">' +
+        ids.map(function (id) {
+          var wk = BP.cariDompet(id), n = keDompet[id], ket;
+          if (id === dt.danaDarurat.dompetId) ket = 'Pos dana darurat ' + H.formatPersen(pDD) + teksJatah(n, Math.round(rb.masuk * pDD));
+          else if (id === dt.pensiun.dompetId) ket = 'Pos pensiun ' + H.formatPersen(pP) + teksJatah(n, Math.round(rb.masuk * pP));
+          else {
+            var g = dt.tujuan.filter(function (x) { return x.dompetId === id && x.status === 'berjalan'; })[0] || dt.tujuan.filter(function (x) { return x.dompetId === id; })[0];
+            ket = g ? 'Tujuan ' + g.nama : 'Di luar buku kas';
+          }
+          var isi = ui.ikonDompet(wk) + '<span class="teks"><span class="nama">' + esc(BP.namaDompet(id)) + '</span><span class="ket">' + esc(ket) + '</span></span><span class="nominal angka">' + rp(n) + '</span>';
+          return wk && !wk.dihapus ? '<a class="baris-dompet luar" href="#/dompet/detail?id=' + encodeURIComponent(id) + '">' + isi + ikon('kanan', 18) + '</a>' : '<div class="baris-dompet luar">' + isi + '</div>';
+        }).join('') + '</div></section>';
+    }
+    if (rb.kategori.length) html += '<section class="kartu tumpuk-16"><h2>Pengeluaran per kategori</h2>' + batangKategori(rb.kategori) + '</section>';
     html += '<div class="aksi-dua"><a class="tombol tombol-garis" href="#/budget?tab=arus-kas&bulan=' + bulan + '">Cek arus kas</a><a class="tombol tombol-lembut" href="#/riwayat?bulan=' + bulan + '">Lihat transaksi</a></div></div>';
-    return { judul: 'Ringkasan bulanan', kembali: '#/beranda', nav: 'beranda m-ringkasan', html: html };
+    o.html = html;
+    return o;
   };
 
   /* ================= B-04 s.d. B-06 · Auto Catat ================= */
@@ -781,13 +1010,21 @@
     var html = '<div class="tumpuk-16 sempit">';
     if (!dt.pengaturan.autoCatat) html += ui.kotakInfo('Auto Catat sedang dimatikan, jadi jadwal tidak muncul untuk dikonfirmasi. <a href="#/pengaturan">Nyalakan di Pengaturan</a>.', 'peringatan');
     html += ui.kotakInfo('Auto Catat membuat catatan dari jadwal rutin seperti gaji, tagihan, dan cicilan. Budget+ tidak menarik atau memindahkan uang; setiap catatan menunggu konfirmasimu.', '', 'ulang');
-    if (tunda.length && dt.pengaturan.autoCatat) {
-      html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Menunggu konfirmasi</h2>' + ui.pil(String(tunda.length), 'emas') + '</div><div class="kartu-daftar">' +
+    // Setoran tujuan yang dijadwalkan ikut menunggu konfirmasi: dicatat sebagai pindah setelah uangnya dipindahkan.
+    var tundaTujuan = dt.pengaturan.autoCatat ? BP.setoranTertunda() : [];
+    if ((tunda.length || tundaTujuan.length) && dt.pengaturan.autoCatat) {
+      html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Menunggu konfirmasi</h2>' + ui.pil(String(tunda.length + tundaTujuan.length), 'emas') + '</div><div class="kartu-daftar">' +
         tunda.map(function (k) {
           return ui.barisMenu({
             href: '#/auto-catat/konfirmasi?k=' + encodeURIComponent(k.kunci), ikon: BP.ikonKategori(k.jadwal.kategori, k.jadwal.jenis),
             warna: k.jadwal.jenis === 'masuk' ? '' : 'merah', judul: k.jadwal.nama + ' · ' + rp(k.jadwal.nominal),
             ket: 'Jatuh tanggal ' + H.formatTanggal(k.tanggal, 'sedang')
+          });
+        }).join('') +
+        tundaTujuan.map(function (k) {
+          return ui.barisMenu({
+            href: '#/pindah?tujuan=' + encodeURIComponent(k.tujuan.id), ikon: 'bendera', judul: 'Setoran ' + k.tujuan.nama + ' · ' + rp(k.nominal),
+            ket: esc(BP.namaDompet(k.tujuan.dariDompetId) + ' ke ' + BP.namaDompet(k.tujuan.dompetId)) + ' · jatuh tanggal ' + H.formatTanggal(k.tanggal, 'sedang')
           });
         }).join('') + '</div></section>';
     }
@@ -804,7 +1041,20 @@
         });
       }).join('') + '</div>';
     }
-    html += '</section><a class="tombol tombol-primer tombol-penuh" href="#/auto-catat/jadwal">' + ikon('tambah', 20) + 'Tambah jadwal</a></div>';
+    html += '</section>';
+    var otomatis = BP.tujuanAktif().filter(function (g) { return g.otomatis; });
+    if (otomatis.length) {
+      var bIni = BP.bulanIni(), saldoW = BP.saldoDompet();
+      html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Setoran tujuan</h2></div><div class="kartu-daftar">' + otomatis.map(function (g) {
+        var r = BP.rencanaTujuan(g, saldoW);
+        var status = r.tercapai ? ui.pil('Terkumpul') : BP.sudahSetorBulan(g, bIni) ? ui.pil('Sudah disetor') : g.dilewati.indexOf(bIni) >= 0 ? ui.pil('Dilewati bulan ini', 'netral') : ui.pil('Tanggal ' + g.hariSetor, 'netral');
+        return ui.barisMenu({
+          href: '#/tujuan/detail?id=' + encodeURIComponent(g.id), ikon: 'bendera', judul: g.nama,
+          ket: esc(rp(r.setoranBulan || 0) + ' per bulan · ' + BP.namaDompet(g.dariDompetId) + ' ke ' + BP.namaDompet(g.dompetId)), kanan: status
+        });
+      }).join('') + '</div><p class="kecil redup">Setoran diatur di halaman tiap tujuan.</p></section>';
+    }
+    html += '<a class="tombol tombol-primer tombol-penuh" href="#/auto-catat/jadwal">' + ikon('tambah', 20) + 'Tambah jadwal</a></div>';
     return { judul: 'Auto Catat', kembali: '#/beranda', nav: 'catat m-auto', html: html };
   };
 
@@ -819,7 +1069,7 @@
     var j = q.id ? d().jadwal.filter(function (x) { return x.id === q.id; })[0] : null;
     if (q.id && !j) return ui.tidakDitemukan('Jadwal tidak ditemukan', 'Mungkin sudah dihapus.', '#/auto-catat', 'Ke Auto Catat', 'catat m-auto');
     var kini = BP.hariIni();
-    var o = j || { nama: '', jenis: q.jenis === 'masuk' ? 'masuk' : 'keluar', nominal: 0, kategori: '', hari: Number(kini.slice(8, 10)), mulai: kini, aktif: true, ingatkan: false };
+    var o = j || { nama: '', jenis: q.jenis === 'masuk' ? 'masuk' : 'keluar', nominal: 0, kategori: '', hari: Number(kini.slice(8, 10)), mulai: kini, aktif: true, ingatkan: false, dompetId: BP.dompetPilihan() };
     var hari = '';
     for (var i = 1; i <= 31; i++) hari += '<option value="' + i + '"' + (i === o.hari ? ' selected' : '') + '>Tanggal ' + i + '</option>';
     var html = '<form class="tumpuk-16 sempit" data-form="jadwal" novalidate>' + (j ? '<input type="hidden" name="idJadwal" value="' + esc(j.id) + '">' : '') +
@@ -827,6 +1077,7 @@
       '<div class="segmen" role="radiogroup" aria-label="Jenis">' + ui.radioSegmen('jenis', [['keluar', 'Pengeluaran'], ['masuk', 'Pemasukan']], o.jenis, 'jenis-jadwal') + '</div>' +
       ui.isianUang({ label: 'Nominal per bulan', nama: 'nominal', nilai: o.nominal, wajib: true }) +
       '<label class="kolom"><span>Kategori</span><select class="isian" name="kategori" data-ganti="kategori-jadwal">' + opsiKategori(o.jenis, o.kategori) + '</select></label>' +
+      ui.pilihDompet({ nama: 'dompet', label: labelDompet(o.jenis), terpilih: o.dompetId }) +
       '<div class="kisi-2">' +
         '<label class="kolom"><span>Jatuh tiap bulan</span><select class="isian" name="hari">' + hari + '</select></label>' +
         '<label class="kolom"><span>Mulai</span><input class="isian" type="date" name="mulai" value="' + o.mulai + '"></label>' +
@@ -843,6 +1094,8 @@
 
   BP.saatGanti['jenis-jadwal'] = function (el) {
     var f = el.form, sel = f && f.elements.kategori;
+    var lab = document.getElementById('pilih-dompet-label');
+    if (lab) lab.textContent = labelDompet(el.value);
     if (!sel) return;
     sel.innerHTML = opsiKategori(el.value, sel.value);
   };
@@ -865,8 +1118,10 @@
     var id = f.elements.idJadwal ? f.elements.idJadwal.value : '';
     var j = id ? dt.jadwal.filter(function (x) { return x.id === id; })[0] : null;
     if (id && !j) { BP.toast('Jadwal tidak ditemukan.'); BP.ganti('#/auto-catat'); return; }
+    var dompetId = BP.dompetDariForm(f, 'dompet', j ? j.dompetId : null);
+    if (!dompetId) return galat(f, 'Pilih dompet terlebih dahulu.', f.elements.dompet);
     if (!j) { j = { id: BP.uid(), aktif: true }; dt.jadwal.push(j); }
-    j.nama = nama; j.jenis = jenis; j.nominal = nominal; j.kategori = kategori; j.hari = hari; j.mulai = mulai;
+    j.nama = nama; j.jenis = jenis; j.nominal = nominal; j.kategori = kategori; j.hari = hari; j.mulai = mulai; j.dompetId = dompetId;
     j.ingatkan = !!f.elements.ingatkan.checked;
     if (f.elements.aktif) j.aktif = !!f.elements.aktif.checked;
     BP.simpan();
@@ -907,6 +1162,7 @@
       ui.isianUang({ label: 'Nominal', nama: 'nominal', nilai: j.nominal, wajib: true }) +
       '<label class="kolom"><span>Tanggal</span><input class="isian" type="date" name="tanggal" value="' + k.tanggal + '"></label>' +
       '<label class="kolom"><span>Catatan (opsional)</span><input class="isian" name="catatan" maxlength="120" value="' + esc(j.nama) + '"></label>' +
+      ui.pilihDompet({ nama: 'dompet', label: labelDompet(j.jenis), terpilih: j.dompetId }) +
       '<p class="galat" role="alert"></p>' +
       '<button class="tombol tombol-primer tombol-penuh" type="submit">' + ikon('centang', 20) + 'Konfirmasi dan catat</button>' +
       '<button class="tombol tombol-garis tombol-penuh" type="button" data-aksi="lewati-jadwal" data-kunci="' + esc(k.kunci) + '">Lewati bulan ini</button></form>';
@@ -922,11 +1178,13 @@
     if (nominal <= 0) return galat(f, 'Masukkan nominal lebih dari Rp0.', f.elements.nominal);
     if (!H.validISO(tanggal)) return galat(f, 'Pilih tanggal yang valid.', f.elements.tanggal);
     var j = k.jadwal;
-    var t = { id: BP.uid(), jenis: j.jenis, nominal: nominal, kategori: j.kategori, tanggal: tanggal, catatan: f.elements.catatan.value.trim().slice(0, 120), sumber: 'auto', jadwalId: j.id, splitId: null, zakatId: null, dibuat: Date.now() };
+    var dompetId = BP.dompetDariForm(f, 'dompet', j.dompetId);
+    if (!dompetId) return galat(f, 'Pilih dompet terlebih dahulu.', f.elements.dompet);
+    var t = { id: BP.uid(), jenis: j.jenis, nominal: nominal, kategori: j.kategori, tanggal: tanggal, catatan: f.elements.catatan.value.trim().slice(0, 120), sumber: 'auto', jadwalId: j.id, splitId: null, zakatId: null, dompetId: dompetId, dibuat: Date.now() };
     d().transaksi.push(t);
     d().konfirmasi[kunci] = { status: 'dikonfirmasi', trxId: t.id };
     BP.simpan();
-    if (t.jenis === 'masuk') {
+    if (t.jenis === 'masuk' && BP.diBukuKas(t)) {
       BP.toast(j.nama + ' ' + rp(nominal) + ' tercatat. Ini usulan pembagiannya.');
       BP.ganti('#/alokasi/usulan?trx=' + encodeURIComponent(t.id));
     } else {
@@ -954,6 +1212,8 @@
         '<div class="isi-penuh tumpuk-4"><strong>' + esc(p.nama || 'Profil kamu') + '</strong><span class="kecil redup">' + esc(st.label) + (p.usia ? ' · ' + p.usia + ' tahun' : '') + '</span></div>' +
         '<span class="tautan kecil">Ubah</span></a>' +
       '<h2 class="judul-kecil">Fitur</h2><div class="kartu-daftar">' +
+        ui.barisMenu({ href: '#/dompet', ikon: 'dompet', judul: 'Dompet', ket: 'Kelola dompet dan buku kas' }) +
+        ui.barisMenu({ href: '#/tujuan', ikon: 'bendera', judul: 'Tujuan', ket: 'Target tabungan dan kalkulator' }) +
         ui.barisMenu({ href: '#/pensiun', ikon: 'celengan', judul: 'Simulasi pensiun', ket: 'Proyeksi setoran sampai usia pensiun' }) +
         ui.barisMenu({ href: '#/split-bill', ikon: 'struk', judul: 'Split bill', ket: 'Bagi tagihan bersama teman' }) +
         ui.barisMenu({ href: '#/tabungan-bersama', ikon: 'pengguna', judul: 'Tabungan bersama', ket: 'Target tabungan bareng teman · Premium' }) +
@@ -1013,7 +1273,8 @@
         ui.barisMenu({ aksi: 'pulihkan', ikon: 'unggah', judul: 'Pulihkan dari cadangan', ket: 'Pilih berkas budgetplus-cadangan-….json' }) +
         (!dt.transaksi.length ? ui.barisMenu({ aksi: 'pakai-contoh', ikon: 'dokumen', judul: 'Isi data contoh', ket: 'Coba semua fitur dengan catatan contoh' }) : '') +
         ui.barisMenu({ aksi: 'hapus-semua', ikon: 'sampah', warna: 'merah', judul: 'Hapus seluruh data', ket: 'Menghapus semua catatan di perangkat ini' }) +
-      '</div><p class="kecil redup">Tersimpan di browser ini: ' + dt.transaksi.length + ' transaksi, ' + dt.jadwal.length + ' jadwal, ' + dt.zakat.riwayat.length + ' catatan zakat.' +
+      '</div><p class="kecil redup">Tersimpan di browser ini: ' + BP.dompetAda().length + ' dompet, ' + dt.transaksi.length + ' transaksi, ' + dt.pindah.length + ' pindah saldo, ' +
+        dt.tujuan.length + ' tujuan, ' + dt.jadwal.length + ' jadwal, ' + dt.zakat.riwayat.length + ' catatan zakat.' +
         (BP.penyimpananOk ? '' : ' <strong class="merah">Penyimpanan browser tidak tersedia.</strong>') + '</p></section>' +
       '<section class="tumpuk-8"><h2 class="judul-kecil">Tentang</h2><div class="kartu-daftar">' +
         ui.barisMenu({ href: '#/profil', ikon: 'profil', judul: 'Profil', ket: 'Nama, usia, status, anggota keluarga' }) +
@@ -1064,7 +1325,8 @@
   hal.privasi = function () {
     var selesai = d().profil.selesai;
     var bagian = [
-      ['Data apa yang dicatat?', 'Profil (nama panggilan, usia, rencana usia pensiun, status, jumlah anggota keluarga), transaksi, jadwal Auto Catat, setoran dana darurat, split bill, dan riwayat zakat. Semuanya berasal dari isianmu sendiri.'],
+      ['Data apa yang dicatat?', 'Profil (nama panggilan, usia, rencana usia pensiun, status, jumlah anggota keluarga), dompet dan saldonya, transaksi, pindah saldo, tujuan tabungan, jadwal Auto Catat, setoran dana darurat, split bill, dan riwayat zakat. Semuanya berasal dari isianmu sendiri.'],
+      ['Apakah Budget+ terhubung ke rekening?', 'Tidak. Budget+ tidak memegang dana, tidak terhubung ke bank atau e-wallet, dan tidak menyarankan produk investasi. Saldo dompet diisi dan disesuaikan sendiri olehmu.'],
       ['Di mana data disimpan?', 'Hanya di browser perangkat ini. Pada paket gratis, data tidak dikirim ke server mana pun, tidak dibagikan, dan tidak dijual. Budget+ versi web juga tidak memakai iklan atau alat pelacak.'],
       ['Apa yang tidak pernah kami minta?', 'Nomor rekening, PIN, kata sandi, OTP, atau akses ke SMS bank. Bila ada yang meminta data itu atas nama Budget+, abaikan.'],
       ['Seberapa akurat hasil hitungan?', 'Hasil zakat, alokasi, dana darurat, dan simulasi pensiun adalah perkiraan dari data yang kamu catat, bukan nasihat investasi atau fatwa.'],

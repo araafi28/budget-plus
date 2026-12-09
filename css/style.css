@@ -862,3 +862,247 @@ html:has(> body.mode-cerita), body.mode-cerita { overscroll-behavior-y: none; }
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
   .konfeti { display: none; }
 }
+
+/* =====================================================================
+   Dompet & Tujuan (halaman F di Figma)
+   Warna dompet sama dengan variabel Figma "dompet/*" dan "dompet/*-latar".
+   Bahasa visual: dompet di luar buku kas = garis putus-putus tanpa latar.
+   ===================================================================== */
+
+:root {
+  --dw-hijau: var(--primer-600); --dw-hijau-latar: var(--primer-100);
+  --dw-biru: #2563c9; --dw-biru-latar: #e3edfb;
+  --dw-ungu: #7a4fc9; --dw-ungu-latar: #efe8fa;
+  --dw-merah-muda: #c43c7a; --dw-merah-muda-latar: #fbe7f0;
+  --dw-merah: var(--merah-600); --dw-merah-latar: var(--merah-100);
+  --dw-oranye: #c9541a; --dw-oranye-latar: #fdeadf;
+  --dw-kuning: #9a6a00; --dw-kuning-latar: #fbf1d6;
+  --dw-abu: var(--teks-sekunder); --dw-abu-latar: #e9eeec;
+}
+:root[data-tema="gelap"] {
+  --dw-biru: #7fb0f2; --dw-biru-latar: #1b2b40;
+  --dw-ungu: #b9a0f2; --dw-ungu-latar: #2a2340;
+  --dw-merah-muda: #f28fbd; --dw-merah-muda-latar: #3d1f2e;
+  --dw-oranye: #f59a62; --dw-oranye-latar: #3d2618;
+  --dw-kuning: #f2c14e; --dw-kuning-latar: #3a2f17;
+  --dw-abu-latar: #26302d;
+}
+.dw-hijau { --dw: var(--dw-hijau); --dw-latar: var(--dw-hijau-latar); }
+.dw-biru { --dw: var(--dw-biru); --dw-latar: var(--dw-biru-latar); }
+.dw-ungu { --dw: var(--dw-ungu); --dw-latar: var(--dw-ungu-latar); }
+.dw-merah-muda { --dw: var(--dw-merah-muda); --dw-latar: var(--dw-merah-muda-latar); }
+.dw-merah { --dw: var(--dw-merah); --dw-latar: var(--dw-merah-latar); }
+.dw-oranye { --dw: var(--dw-oranye); --dw-latar: var(--dw-oranye-latar); }
+.dw-kuning { --dw: var(--dw-kuning); --dw-latar: var(--dw-kuning-latar); }
+.dw-abu { --dw: var(--dw-abu); --dw-latar: var(--dw-abu-latar); }
+
+.ikon-dompet {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--dw-latar, var(--primer-100)); color: var(--dw, var(--primer-600));
+}
+.sedang { font-size: 20px; line-height: 28px; font-weight: 700; }
+.ikon-bulat.netral { background: var(--latar-aplikasi); color: var(--teks-sekunder); }
+.nominal.netral { color: var(--teks-utama); }
+.nominal.redup { color: var(--teks-sekunder); }
+button.baris-trx { width: 100%; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.baris-trx:hover { background: var(--primer-50); }
+
+/* Kartu saldo Beranda: total semua dompet dan arus bulan ini */
+.baris-total {
+  display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+  background: var(--latar-aplikasi); color: var(--teks-utama); text-decoration: none; font-size: 13px; line-height: 18px;
+}
+.baris-total span { color: var(--teks-sekunder); }
+.baris-total strong { margin-left: auto; font-weight: 700; }
+.baris-total svg { color: var(--teks-sekunder); }
+.baris-total:hover { background: var(--primer-50); }
+.arus-bulan > * { min-width: 0; }
+.potong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Dompetmu: deret kartu dompet (HP digeser ke samping, komputer berupa kisi) */
+.deret-dompet {
+  display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
+  margin: 0 -16px; padding: 2px 16px 4px; scroll-padding: 0 16px;
+}
+.deret-dompet::-webkit-scrollbar { display: none; }
+.deret-dompet > * { flex: 0 0 148px; display: flex; scroll-snap-align: start; }
+.kartu-dompet {
+  flex: 1; min-width: 0; min-height: 104px; padding: 12px;
+  display: grid; grid-template-columns: 28px minmax(0, 1fr); grid-template-areas: "ikon nama" "angka angka" "ket ket";
+  column-gap: 8px; row-gap: 6px; align-items: center; align-content: start;
+  border-radius: 14px; border: 1px solid var(--garis); background: var(--latar-kartu);
+  color: var(--teks-utama); text-decoration: none;
+  transition: border-color .15s ease, transform .12s ease;
+}
+.kartu-dompet .ikon-dompet { grid-area: ikon; width: 28px; height: 28px; }
+.kartu-dompet .nama { grid-area: nama; font-size: 13px; line-height: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kartu-dompet .angka { grid-area: angka; font-size: 15px; line-height: 22px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kartu-dompet .ket { grid-area: ket; font-size: 11px; line-height: 14px; color: var(--teks-sekunder); }
+.kartu-dompet.luar { background: transparent; border: 1.5px dashed var(--teks-sekunder); }
+a.kartu-dompet:hover { border-color: var(--primer-600); }
+a.kartu-dompet:active { transform: scale(.97); }
+.kartu-dompet.lebih {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px;
+  background: var(--primer-50); border-color: transparent; color: var(--primer-700);
+}
+.kartu-dompet.lebih svg { color: var(--primer-600); margin-bottom: 2px; }
+.kartu-dompet.lebih .nama { font-weight: 700; }
+.kartu-dompet.lebih .ket { color: var(--teks-sekunder); }
+.pratinjau-dompet { display: flex; }
+.pratinjau-dompet .kartu-dompet { flex: 0 0 160px; }
+@media (min-width: 960px) {
+  .deret-dompet { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); overflow: visible; margin: 0; padding: 0; }
+  .deret-dompet > * { flex: none; }
+}
+
+/* Tujuan di Beranda */
+.baris-tujuan { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; color: inherit; text-decoration: none; transition: background-color .15s ease; }
+.baris-tujuan:hover, .baris-tujuan:active { background: var(--primer-50); }
+
+/* Pilihan dompet di Riwayat dan Ringkasan */
+.deret-chip {
+  position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -16px; padding: 2px 16px; scroll-padding: 0 16px;
+}
+.deret-chip::-webkit-scrollbar { display: none; }
+.chip {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px;
+  border-radius: 999px; border: 1px solid var(--garis); background: var(--latar-kartu);
+  color: var(--teks-utama); text-decoration: none; font-weight: 600; font-size: 13px; line-height: 18px; white-space: nowrap;
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease;
+}
+.chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--dw, var(--primer-600)); flex-shrink: 0; }
+.chip:hover { border-color: var(--primer-600); }
+.chip[aria-current="page"] { background: var(--primer-600); border-color: var(--primer-600); color: var(--teks-terbalik); }
+.chip[aria-current="page"] i { box-shadow: 0 0 0 2px var(--latar-kartu); }
+@media (min-width: 960px) { .deret-chip { margin: 0; padding: 2px; flex-wrap: wrap; overflow: visible; } }
+
+/* Pemilih dompet: kartu dengan <select> asli transparan di atasnya.
+   Biasa (F-07): nama, "Dari · di buku kas", saldo di kanan. Ringkas (F-06): satu baris setinggi kolom tanggal. */
+.pilih-dompet {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px;
+  border-radius: var(--r-kartu); border: 1px solid var(--garis); background: var(--latar-kartu);
+}
+.pilih-dompet:focus-within { border-color: var(--primer-600); box-shadow: 0 0 0 3px var(--primer-100); }
+.pilih-dompet .ikon-dompet { width: 36px; height: 36px; }
+.pilih-dompet .teks { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pilih-dompet .nama { font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pilih-dompet .ket { font-size: 12px; line-height: 16px; color: var(--teks-sekunder); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pilih-dompet .ket .label { font-weight: inherit; }
+.pilih-dompet .saldo { font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+.pilih-dompet > svg { color: var(--teks-sekunder); margin-left: -4px; }
+.pilih-dompet.luar { border: 1.5px dashed var(--teks-sekunder); }
+.pilih-dompet.ringkas { min-height: 44px; padding: 6px 12px; gap: 8px; border-radius: var(--r-kecil); }
+.pilih-dompet.ringkas .ikon-dompet { width: 28px; height: 28px; }
+.pilih-dompet.ringkas .label { font-size: 14px; line-height: 20px; font-weight: 400; color: var(--teks-sekunder); }
+.pilih-dompet.ringkas .nama { flex: 1; min-width: 0; }
+.pilih-dompet.ringkas .saldo { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--teks-sekunder); }
+.pilih-asli {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0;
+  opacity: 0; cursor: pointer; font-size: 16px; appearance: none; -webkit-appearance: none;
+}
+/* Pindah (F-07): Dari dan Ke dalam satu kartu, tombol tukar di tengah, dampaknya di bawah */
+.dua-dompet {
+  display: flex; flex-direction: column; padding: 4px 16px 12px;
+  border-radius: var(--r-kartu); border: 1px solid var(--garis); background: var(--latar-kartu);
+}
+.dua-dompet .pilih-dompet { border: 0; border-radius: var(--r-kecil); background: transparent; padding: 12px 8px; margin: 0 -8px; }
+.dua-dompet .pilih-dompet.luar { border: 1.5px dashed var(--teks-sekunder); padding: 10.5px 12px; margin: 0; }
+.dua-dompet .pilih-dompet:focus-within { border-color: var(--primer-600); box-shadow: inset 0 0 0 2px var(--primer-600); }
+.pemisah-tukar { display: flex; align-items: center; gap: 8px; height: 28px; }
+.pemisah-tukar::before, .pemisah-tukar::after { content: ''; flex: 1; height: 1px; background: var(--garis); }
+.tombol-ikon.tombol-tukar { position: relative; z-index: 1; width: 36px; height: 36px; margin: -4px 0; border-radius: 50%; background: var(--primer-50); color: var(--primer-600); }
+.tombol-ikon.tombol-tukar:hover { background: var(--primer-100); }
+.info-pindah { margin-top: 10px; }
+.info-pindah:empty { display: none; }
+@media (max-width: 959.98px) {
+  .form-catat { gap: 12px; }
+  .form-catat > .kiri, .form-catat > .kanan-catat { gap: 12px; }
+}
+
+/* Daftar dan detail dompet */
+.baris-dompet {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 64px;
+  color: inherit; text-decoration: none; transition: background-color .15s ease;
+}
+a.baris-dompet:hover, a.baris-dompet:active { background: var(--primer-50); }
+.baris-dompet .teks { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.baris-dompet .nama { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.baris-dompet .ket { font-size: 12px; line-height: 16px; color: var(--teks-sekunder); }
+.baris-dompet .nominal { font-weight: 700; white-space: nowrap; }
+.baris-dompet > svg:last-child { color: var(--teks-sekunder); }
+.baris-dompet.luar .ikon-dompet { background: transparent; border: 1.5px dashed var(--dw, var(--teks-sekunder)); }
+.baris-dompet.dalam { min-height: 0; padding: 10px 12px; border-radius: var(--r-kecil); background: var(--latar-aplikasi); }
+.baris-arsip { display: flex; flex-direction: column; }
+.baris-arsip .aksi-arsip { flex-wrap: wrap; gap: 8px; padding: 0 14px 12px 66px; }
+.ringkas-dompet .kisi-2 { border-top: 1px solid var(--garis); padding-top: 12px; margin-top: 4px; }
+.kepala-dompet { background: var(--dw-latar, var(--primer-50)); border-color: transparent; }
+.kepala-dompet .ikon-dompet, .kepala-tujuan .ikon-dompet { width: 48px; height: 48px; }
+.kepala-dompet .ikon-dompet { background: var(--latar-kartu); }
+.kepala-dompet.luar { background: transparent; border: 1.5px dashed var(--dw, var(--teks-sekunder)); }
+.kepala-dompet.luar .ikon-dompet { background: var(--dw-latar, var(--primer-100)); }
+.aksi-tiga { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.aksi-tiga .tombol { flex-direction: column; gap: 4px; min-height: 68px; padding: 10px 6px; font-size: 13px; line-height: 18px; }
+.baris-info { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.baris-info > :last-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* Tambah dan ubah dompet: pilihan ikon dan warna */
+.kisi-ikon {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px;
+  max-height: 236px; overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: -4px;
+}
+.pilih-ikon, .pilih-warna { position: relative; display: flex; cursor: pointer; }
+.pilih-ikon input, .pilih-warna input { position: absolute; opacity: 0; pointer-events: none; }
+.pilih-ikon > span:not(.sr) {
+  flex: 1; display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 12px;
+  border: 1px solid var(--garis); background: var(--latar-kartu); color: var(--teks-sekunder);
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.pilih-ikon:hover > span:not(.sr) { border-color: var(--teks-sekunder); }
+.pilih-ikon:has(input:checked) > span:not(.sr) {
+  background: var(--dw-latar, var(--primer-100)); border-color: var(--dw, var(--primer-600)); color: var(--dw, var(--primer-600));
+  box-shadow: inset 0 0 0 1px var(--dw, var(--primer-600));
+}
+.kisi-warna { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.pilih-warna { justify-content: center; }
+.pilih-warna > span:not(.sr) {
+  width: 100%; max-width: 40px; aspect-ratio: 1; border-radius: 50%; background: var(--dw);
+  transition: box-shadow .15s ease;
+}
+.pilih-warna:has(input:checked) > span:not(.sr) { box-shadow: 0 0 0 3px var(--latar-aplikasi), 0 0 0 5px var(--dw); }
+.pilih-ikon:has(input:focus-visible) > span:not(.sr), .pilih-warna:has(input:focus-visible) > span:not(.sr) { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.pilih-warna:has(input:checked:focus-visible) > span:not(.sr) { outline-offset: 6px; }
+
+/* Kartu pilihan tunggal (label sebagai kartu) */
+label.pilihan-kartu {
+  flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; min-height: 56px;
+  border-radius: var(--r-kecil); border: 1px solid var(--garis); background: var(--latar-kartu); cursor: pointer;
+}
+label.pilihan-kartu .teks { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+label.pilihan-kartu:has(input:checked) { border-color: var(--primer-600); background: var(--primer-50); }
+label.pilihan-kartu:has(input:focus-visible) { outline: 3px solid var(--fokus); outline-offset: 2px; }
+
+/* Tujuan: ruang menabung, kartu tujuan, kalkulator */
+.bilah-ruang { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; background: var(--primer-100); }
+.bilah-ruang > span { height: 100%; background: var(--dw, var(--primer-600)); min-width: 3px; }
+.legenda-ruang { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; line-height: 16px; color: var(--teks-sekunder); }
+.item-legenda { display: inline-flex; align-items: center; gap: 6px; }
+.item-legenda i { width: 10px; height: 10px; border-radius: 50%; background: var(--dw, var(--primer-600)); flex-shrink: 0; }
+.item-legenda i.sisa { background: var(--primer-100); box-shadow: inset 0 0 0 1.5px var(--primer-600); }
+.kartu-tujuan .bilah-progres, .kepala-tujuan .bilah-progres { background: var(--dw-latar, var(--primer-100)); }
+.kartu-tujuan .bilah-progres > span, .kepala-tujuan .bilah-progres > span { background: var(--dw, var(--primer-600)); }
+.hasil-tujuan:empty { display: none; }
+.jejak-tujuan { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.cek-ruang { padding: 12px 14px; border-radius: var(--r-kecil); border: 1.5px solid transparent; }
+.cek-ruang.pas { background: var(--primer-50); }
+.cek-ruang.lebih { border-color: var(--emas-600); }
+
+/* Lembar pilihan (menu titik tiga dan konfirmasi) */
+dialog.lembar { overscroll-behavior: contain; }
+.menu-lembar { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+.menu-lembar .baris-menu { border-radius: var(--r-kecil); }
+.pilih-dompet.luar:focus-within { border-color: var(--primer-600); }
+/* HP: papan angka dipadatkan seperti F-06 supaya tombol Simpan tetap terlihat setelah ada pilihan dompet */
+@media (max-width: 959.98px) and (max-height: 899.98px) { .papan-angka { gap: 6px; } .papan-angka button { min-height: 42px; } }
+@media (max-width: 959.98px) and (max-height: 760px) { .papan-angka button { min-height: 40px; } }

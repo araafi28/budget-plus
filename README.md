@@ -1,6 +1,8 @@
 # Budget+ · aplikasi web
 
-Prototipe aplikasi pencatat keuangan pribadi berbasis syariah. Isinya sama dengan prototipe Figma bagian A sampai E: catat transaksi, Auto Catat, arus kas, alokasi 70/15/10/5, dana darurat, zakat (penghasilan, simpanan, fitrah), simulasi pensiun, split bill, dan Academy berbentuk kartu cerita.
+Prototipe aplikasi pencatat keuangan pribadi berbasis syariah. Isinya sama dengan prototipe Figma bagian A sampai F: catat transaksi, Auto Catat, arus kas, alokasi 70/15/10/5, dana darurat, zakat (penghasilan, simpanan, fitrah), simulasi pensiun, split bill, Academy berbentuk kartu cerita, serta dompet dan tujuan tabungan.
+
+Budget+ tidak memegang dana, tidak terhubung ke bank atau e-wallet, dan tidak menyarankan produk investasi. Saldo dompet diisi dan disesuaikan sendiri oleh pengguna.
 
 Aplikasi ini berupa berkas statis (HTML, CSS, JavaScript) tanpa server dan tanpa akun. Semua catatan tersimpan di browser perangkat yang dipakai.
 
@@ -55,7 +57,14 @@ Setelah terbuka di Chrome HP, pilih menu ⋮ lalu *Tambahkan ke layar utama*. Bu
   - Halaman lain kembali ke halaman tempat kamu membukanya. Contohnya, Academy yang dibuka dari Lainnya kembali ke Lainnya, lalu ke Beranda. Tombol Simpan di halaman ubah data juga kembali ke halaman asal.
   - Ganti bulan, sub-tab, atau saringan di halaman yang sama tidak menambah langkah kembali. Ringkasan bulanan yang sudah digeser ke Januari tetap kembali ke Beranda dalam sekali tekan.
   - Di Beranda, tekan kembali sekali untuk memunculkan pesan "Tekan kembali sekali lagi untuk keluar", lalu tekan sekali lagi untuk keluar aplikasi.
-- **Coba dulu.** Di layar profil awal ada tombol *Coba dulu dengan data contoh* berisi catatan tiga bulan milik Rafa. Hapus kapan saja lewat Beranda atau Pengaturan.
+  - Pindah yang dibuka dari Beranda atau tab Catat setingkat tab Catat, jadi kembali ke Beranda. Pindah yang dibuka dari detail dompet, detail tujuan, atau Riwayat kembali ke halaman itu.
+  - Menu titik tiga dan lembar konfirmasi: tombol kembali HP hanya menutup lembarnya, halaman di bawahnya tetap.
+- **Dompet.** Buat dompet sebanyak yang dibutuhkan (tunai, rekening, e-wallet, tabungan), masing-masing dengan ikon dan warna. Sakelar *Hitung di buku kas* menentukan apakah saldonya ikut saldo Beranda, Ringkasan, dan jatah robo budgeting. Dompet di luar buku kas (garis putus-putus) cocok untuk tabungan tujuan, dana darurat, investasi, atau uang usaha, dan tetap dihitung untuk zakat maal.
+- **Pindah.** Uang yang berpindah antardompet dicatat lewat *Pindah*, bukan sebagai pemasukan atau pengeluaran. Pindah ke dompet di luar buku kas tercatat sebagai *disisihkan*; pindah balik tercatat sebagai *diambil dari tabungan*. Bila saldo berbeda dengan rekening aslinya, pakai *Sesuaikan saldo* di detail dompet.
+- **Tujuan.** Buat tujuan (misalnya motor atau liburan) lalu hitung dari setoran per bulan atau dari tanggal tercapai. Budget+ mengecek setorannya terhadap ruang menabung (jatah kebutuhan 70% dikurangi rata-rata pengeluaran dan setoran tujuan lain). Saldo dompet tujuannya menjadi progres.
+- **Arsip dan hapus.** Dompet bisa diarsipkan kapan saja (saldo tetap dihitung di total) dan dihapus bila saldonya Rp0. Tujuan bisa diubah, ditandai tercapai, atau dibatalkan lewat menu titik tiga.
+- **Pembaruan dari versi lama.** Catatan yang dibuat sebelum ada fitur dompet otomatis masuk ke dompet *Tunai*, dengan saldo yang sama.
+- **Coba dulu.** Di layar profil awal ada tombol *Coba dulu dengan data contoh* berisi catatan tiga bulan milik Rafa, lengkap dengan dompet dan tujuannya. Hapus kapan saja lewat Beranda atau Pengaturan.
 
 ## Data dan privasi
 
@@ -84,6 +93,7 @@ js/academy.js         isi Academy: kartu cerita, kuis, dan versi artikel
 js/app.js             inti: data, navigasi, tema, gestur geser, dialog
 js/halaman-1.js       layar A dan B (onboarding, Beranda, Catat, Riwayat, Pengaturan)
 js/halaman-2.js       layar C, D, E (Budget, Zakat, Pensiun, Academy, Split bill)
+js/dompet.js          layar F (Dompet, Pindah, Tujuan, kelola dompet dan tujuan)
 fonts/                Plus Jakarta Sans (lisensi OFL)
 ikon/                 ikon aplikasi
 uji/uji-hitung.js     82 uji rumus

@@ -441,20 +441,24 @@
     var tahun = Math.max(0, Math.floor(m.usiaPensiun) - Math.floor(m.usia));
     var bulan = tahun * 12;
     var r = (m.imbalPersen || 0) / 100;
+    // Dana awal (saldo dompet pensiun) ikut tumbuh dengan imbal hasil yang sama.
+    var awal = Math.max(0, bulat(m.saldoAwal || 0));
+    function nilaiAwal(n) { return r > 0 ? awal * Math.pow(1 + r / 12, n) : awal; }
     var totalSetoran = m.setoran * bulan;
-    var nilaiAkhir = r > 0 ? bulat(nilaiMasaDepan(m.setoran, r, bulan)) : totalSetoran;
+    var nilaiAkhir = r > 0 ? bulat(nilaiMasaDepan(m.setoran, r, bulan) + nilaiAwal(bulan)) : totalSetoran + awal;
     var titikTahun = PAR().pensiun.titikGrafik.filter(function (t) { return t < tahun; });
     if (tahun > 0) titikTahun.push(tahun);
     var titik = titikTahun.map(function (t) {
-      return { tahun: t, usia: Math.floor(m.usia) + t, setoran: m.setoran * t * 12, nilai: bulat(nilaiMasaDepan(m.setoran, r, t * 12)) };
+      return { tahun: t, usia: Math.floor(m.usia) + t, setoran: awal + m.setoran * t * 12, nilai: bulat(nilaiMasaDepan(m.setoran, r, t * 12) + nilaiAwal(t * 12)) };
     });
     var target = m.target || 0;
     var setoranDibutuhkan = null;
     if (target > 0 && bulan > 0) {
-      setoranDibutuhkan = r > 0 ? Math.ceil(target * (r / 12) / (Math.pow(1 + r / 12, bulan) - 1)) : Math.ceil(target / bulan);
+      var kurang = Math.max(0, target - nilaiAwal(bulan));
+      setoranDibutuhkan = r > 0 ? Math.ceil(kurang * (r / 12) / (Math.pow(1 + r / 12, bulan) - 1)) : Math.ceil(kurang / bulan);
     }
     return {
-      tahun: tahun, bulan: bulan, totalSetoran: totalSetoran, nilaiAkhir: nilaiAkhir, pakaiImbal: r > 0,
+      tahun: tahun, bulan: bulan, totalSetoran: totalSetoran, nilaiAkhir: nilaiAkhir, pakaiImbal: r > 0, saldoAwal: awal,
       imbal: r, titik: titik, target: target, progresTarget: target > 0 ? nilaiAkhir / target : null,
       setoranDibutuhkan: setoranDibutuhkan
     };
