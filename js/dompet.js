@@ -126,7 +126,8 @@
     if (!w || w.dihapus) return ui.tidakDitemukan('Dompet tidak ditemukan', 'Mungkin sudah dihapus.', '#/dompet', 'Ke daftar dompet', 'lainnya m-dompet');
     var saldo = BP.saldoDompet(), s = saldo[w.id], bIni = BP.bulanIni();
     var n = BP.jumlahCatatanBulan(w.id, bIni), pk = BP.pemakaianDompet(w.id);
-    var akt = BP.aktivitas({ dompetId: w.id, bulan: bIni });
+    // Bulan ini belum ada catatan: yang tampil beberapa catatan terakhirnya, bukan kotak kosong.
+    var akt = BP.aktivitas({ dompetId: w.id, bulan: bIni }), terakhir = akt.length ? [] : BP.aktivitas({ dompetId: w.id }).slice(0, 5);
     var html = '<div class="tumpuk-16 sempit">' +
       '<section class="kartu kepala-dompet tumpuk-16 dw-' + w.warna + (w.bukuKas ? '' : ' luar') + '">' +
         '<div class="baris">' + ui.ikonDompet(w, 22) + '<div class="isi-penuh tumpuk-4"><strong>' + esc(w.nama) + '</strong>' +
@@ -145,9 +146,9 @@
         '<a class="tombol tombol-lembut" href="#/pindah?dari=' + enc(w.id) + '">' + ikon('pindah', 20) + 'Pindah</a>' +
         '<a class="tombol tombol-lembut" href="#/dompet/sesuaikan?id=' + enc(w.id) + '">' + ikon('pensil', 20) + 'Sesuaikan saldo</a></nav>';
     }
-    var baris = akt.slice(0, 20).map(function (x) { return ui.barisAktivitas(x, { dompetId: w.id }); }).join('') +
+    var baris = akt.concat(terakhir).slice(0, 20).map(function (x) { return ui.barisAktivitas(x, { dompetId: w.id }); }).join('') +
       (w.saldoAwal && w.dibuat.slice(0, 7) === bIni ? barisSaldoAwal(w) : '');
-    html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Riwayat ' + H.namaBulanSaja(bIni) + '</h2>' +
+    html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>' + (terakhir.length ? 'Catatan terakhir' : 'Riwayat ' + H.namaBulanSaja(bIni)) + '</h2>' +
         '<a class="tautan kecil" href="#/ringkasan?dompet=' + enc(w.id) + '">Ringkasan dompet ini</a></div>' +
       (baris ? '<div class="kartu-daftar">' + baris + '</div>' : '<div class="kartu">' + ui.kosong('dokumen', 'Belum ada catatan bulan ini', 'Transaksi dan pindah yang memakai dompet ini akan tampil di sini.') + '</div>') +
       '<a class="tautan kecil" href="#/riwayat?dompet=' + enc(w.id) + '" style="align-self:center">Lihat semua riwayat dompet ini</a></section>' +

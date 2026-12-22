@@ -238,7 +238,7 @@
       '<button class="tombol tombol-primer tombol-penuh" type="submit">Simpan profil</button>' +
       '<p class="catatan-kaki">Tanpa akun dan kata sandi. Profil tersimpan di perangkat ini.</p></form>' +
       '<div class="kartu tumpuk-8"><strong>Ingin melihat-lihat dulu?</strong>' +
-        '<p class="kecil redup">Isi aplikasi dengan contoh catatan tiga bulan milik Rafa (22 tahun, lajang, gaji Rp8.000.000). Data contoh bisa dihapus kapan saja.</p>' +
+        '<p class="kecil redup">Isi aplikasi dengan contoh catatan setahun milik Rafa (22 tahun, lajang, gaji Rp8.000.000). Data contoh bisa dihapus kapan saja.</p>' +
         '<button type="button" class="tombol tombol-garis tombol-penuh" data-aksi="pakai-contoh">Coba dulu dengan data contoh</button></div>' +
       '</div>';
     return { judul: 'Profil kamu', kembali: '#/awal?l=2', html: html, tanpaNav: true, layarPenuh: true };
@@ -273,7 +273,11 @@
   }
   aksi['pakai-contoh'] = function () {
     if (!d().profil.selesai) { muatContoh(); return; }
-    BP.tanya({
+    BP.tanya(d().pengaturan.contoh ? {
+      judul: 'Muat ulang data contoh?',
+      isi: 'Catatan Rafa disusun ulang untuk setahun terakhir sampai hari ini. Yang kamu tambahkan atau ubah selama memakai data contoh ikut hilang.',
+      ya: 'Muat ulang', bahaya: true
+    } : {
       judul: 'Ganti dengan data contoh?',
       isi: 'Profil, dompet, tujuan, jadwal, dan catatan yang sudah kamu isi diganti data milik Rafa. Cadangkan dulu bila ingin menyimpannya.',
       ya: 'Isi data contoh', bahaya: true
@@ -1313,7 +1317,8 @@
       '<section class="tumpuk-8"><h2 class="judul-kecil">Data</h2><div class="kartu-daftar">' +
         ui.barisMenu({ aksi: 'cadangkan', ikon: 'unduh', judul: 'Cadangkan data', ket: tc ? 'Terakhir ' + H.formatTanggal(tc, 'sedang') : 'Belum pernah dicadangkan' }) +
         ui.barisMenu({ aksi: 'pulihkan', ikon: 'unggah', judul: 'Pulihkan dari cadangan', ket: 'Pilih berkas budgetplus-cadangan-….json' }) +
-        (!dt.transaksi.length ? ui.barisMenu({ aksi: 'pakai-contoh', ikon: 'dokumen', judul: 'Isi data contoh', ket: 'Coba semua fitur dengan catatan contoh' }) : '') +
+        (pg.contoh ? ui.barisMenu({ aksi: 'pakai-contoh', ikon: 'ulang', judul: 'Muat ulang data contoh', ket: 'Catatan setahun milik Rafa, sampai hari ini' })
+          : !dt.transaksi.length ? ui.barisMenu({ aksi: 'pakai-contoh', ikon: 'dokumen', judul: 'Isi data contoh', ket: 'Coba semua fitur dengan catatan contoh' }) : '') +
         ui.barisMenu({ aksi: 'hapus-semua', ikon: 'sampah', warna: 'merah', judul: 'Hapus seluruh data', ket: 'Menghapus semua catatan di perangkat ini' }) +
       '</div><p class="kecil redup">Tersimpan di browser ini: ' + BP.dompetAda().length + ' dompet, ' + dt.transaksi.length + ' transaksi, ' + dt.pindah.length + ' pindah saldo, ' +
         dt.tujuan.length + ' tujuan, ' + dt.jadwal.length + ' jadwal, ' + dt.zakat.riwayat.length + ' catatan zakat.' +

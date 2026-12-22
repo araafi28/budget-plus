@@ -56,9 +56,12 @@
     var rn = PAR.arusKas.rataNasional;
     var html = ui.pilihBulan('budget', bulan, 'tab=arus-kas');
     if (!ak.adaPendapatan) {
+      // Awal bulan sebelum gajian: tawarkan bulan terakhir yang ada pemasukannya.
+      var bAda = trxBk.map(function (t) { return t.jenis === 'masuk' ? t.tanggal.slice(0, 7) : ''; }).filter(function (b) { return b && b < bulan; }).sort().pop();
       return html + '<div class="kartu">' + ui.kosong('grafik', 'Belum ada pemasukan di ' + H.namaBulan(bulan),
         'Cek arus kas membandingkan pengeluaran dengan pemasukan. Catat pemasukan bulan ini dulu.' + (ak.totalKeluar ? ' Pengeluaran tercatat: ' + rp(ak.totalKeluar) + '.' : ''),
-        '<a class="tombol tombol-primer" href="#/catat?jenis=masuk">Catat pemasukan</a>') + '</div>';
+        '<div class="baris" style="flex-wrap:wrap;justify-content:center"><a class="tombol tombol-primer" href="#/catat?jenis=masuk">Catat pemasukan</a>' +
+          (bAda ? '<a class="tombol tombol-garis" href="#/budget?tab=arus-kas&bulan=' + bAda + '">Lihat ' + H.namaBulan(bAda) + '</a>' : '') + '</div>') + '</div>';
     }
     var konsumsi = ak.pos[0], cicilan = ak.pos[1], tabungan = ak.pos[2];
     var saran = [];

@@ -3,12 +3,12 @@
    cache: 'no-cache' meminta browser memeriksa ulang ke server, jadi aplikasi yang sudah terpasang
    langsung memakai versi terbaru begitu dibuka saat online (tidak perlu pasang ulang).
    Bila sedang luring, pakai salinan terakhir. Data catatan tidak lewat sini: data tetap di localStorage. */
-var CACHE = 'budgetplus-v7';
+var CACHE = 'budgetplus-v8';
 var INTI = [
   './', './index.html', './manifest.webmanifest',
   './css/style.css', './fonts/PlusJakartaSans-latin.woff2',
   './js/parameter.js', './js/hitung.js', './js/ikon.js', './js/academy.js',
-  './js/app.js', './js/pemilih.js', './js/halaman-1.js', './js/halaman-2.js', './js/dompet.js',
+  './js/app.js', './js/contoh.js', './js/pemilih.js', './js/halaman-1.js', './js/halaman-2.js', './js/dompet.js',
   './ikon/hilal.svg', './ikon/hilal-192.png', './ikon/hilal-512.png'
 ];
 

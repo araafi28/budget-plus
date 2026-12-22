@@ -67,7 +67,7 @@ Setelah terbuka di Chrome HP, pilih menu ⋮ lalu *Tambahkan ke layar utama*. Bu
 - **Tujuan.** Buat tujuan (misalnya motor atau liburan) lalu hitung dari setoran per bulan atau dari tanggal tercapai. Budget+ mengecek setorannya terhadap ruang menabung (jatah kebutuhan 70% dikurangi rata-rata pengeluaran dan setoran tujuan lain). Saldo dompet tujuannya menjadi progres.
 - **Arsip dan hapus.** Dompet bisa diarsipkan kapan saja (saldo tetap dihitung di total) dan dihapus bila saldonya Rp0. Tujuan bisa diubah, ditandai tercapai, atau dibatalkan lewat menu titik tiga.
 - **Pembaruan dari versi lama.** Catatan yang dibuat sebelum ada fitur dompet otomatis masuk ke dompet *Tunai*, dengan saldo yang sama.
-- **Coba dulu.** Di layar profil awal ada tombol *Coba dulu dengan data contoh* berisi catatan tiga bulan milik Rafa, lengkap dengan dompet dan tujuannya. Hapus kapan saja lewat Beranda atau Pengaturan.
+- **Coba dulu.** Di layar profil awal ada tombol *Coba dulu dengan data contoh* berisi catatan setahun milik Rafa, lengkap dengan dompet dan tujuannya. Pemasukan dan pengeluarannya berbeda tiap bulan: pindah kerja, kerja lepas, THR dan Lebaran, biaya kuliah, dan kurban. Hapus kapan saja lewat Beranda, atau pilih *Muat ulang data contoh* di Pengaturan supaya tanggalnya mengikuti hari ini.
 
 ## Data dan privasi
 
@@ -96,6 +96,7 @@ js/hitung.js          rumus (zakat, alokasi, dana darurat, pensiun, split bill)
 js/ikon.js            ikon garis
 js/academy.js         isi Academy: kartu cerita, kuis, dan versi artikel
 js/app.js             inti: data, navigasi, tema, gestur geser, dialog
+js/contoh.js          data contoh setahun milik Rafa
 js/pemilih.js         lembar pilihan kategori, tanggal, dan bulan
 js/halaman-1.js       layar A dan B (onboarding, Beranda, Catat, Riwayat, Pengaturan)
 js/halaman-2.js       layar C, D, E (Budget, Zakat, Pensiun, Academy, Split bill)
