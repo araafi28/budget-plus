@@ -32,20 +32,29 @@
   }
 
   // Rupiah ringkas untuk label grafik: 316,8 jt / 1,2 M
+  var SATUAN = [[1, ''], [1e3, ' rb'], [1e6, ' jt'], [1e9, ' M'], [1e12, ' T']];
   function formatRingkas(n) {
-    var v = Math.abs(bulat(n));
-    var tanda = n < 0 ? '−' : '';
-    function d(x) { return (Math.round(x * 10) / 10).toString().replace('.', ','); }
-    if (v >= 1e12) return tanda + 'Rp' + d(v / 1e12) + ' T';
-    if (v >= 1e9) return tanda + 'Rp' + d(v / 1e9) + ' M';
-    if (v >= 1e6) return tanda + 'Rp' + d(v / 1e6) + ' jt';
-    if (v >= 1e3) return tanda + 'Rp' + d(v / 1e3) + ' rb';
-    return tanda + 'Rp' + v;
+    var v = Math.abs(bulat(n)), i = 0;
+    while (i < 4 && v >= SATUAN[i + 1][0]) i++;
+    function nilai() { return Math.round(v / SATUAN[i][0] * 10) / 10; }
+    // 999.950 dibulatkan menjadi 1000 rb, jadi naik ke satuan berikutnya: Rp1 jt.
+    if (i > 0 && i < 4 && nilai() >= 1000) i++;
+    return (n < 0 ? '−' : '') + 'Rp' + nilai().toString().replace('.', ',') + SATUAN[i][1];
   }
 
-  // Ambil angka bulat dari isian ("Rp8.000.000" -> 8000000).
+  // Ambil angka bulat dari isian ("Rp8.000.000" -> 8000000). Teks yang ditempel boleh memuat sen
+  // ("Rp50.000,00" atau "50,000.00" -> 50000) atau satuan ("1,5 jt" -> 1500000).
+  var KALI = { rb: 1e3, ribu: 1e3, jt: 1e6, juta: 1e6 };
   function parseAngka(teks) {
-    var d = String(teks == null ? '' : teks).replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
+    var s = String(teks == null ? '' : teks).trim().replace(/^rp\.?\s*/i, '');
+    var satuan = /^(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d{1,2})?)\s*(rb|ribu|jt|juta)$/i.exec(s);
+    if (satuan) {
+      var angka = /\.\d{3}/.test(satuan[1]) ? satuan[1].replace(/\./g, '') : satuan[1].replace(',', '.');
+      return Math.min(bulat(Number(angka) * KALI[satuan[2].toLowerCase()]), MAKS_NOMINAL);
+    }
+    // Sen hanya dibuang dari angka yang bentuknya utuh. "1.00" bukan sen, itu "1.000" yang baru dihapus satu angkanya.
+    var sen = /^(\d{1,3}(?:\.\d{3})+|\d+),\d{1,2}$/.exec(s) || /^(\d{1,3}(?:,\d{3})+|\d{4,})\.\d{1,2}$/.exec(s);
+    var d = (sen ? sen[1] : s).replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
     if (!d) return 0;
     if (d.length > 12) d = d.slice(0, 12);
     return Math.min(Number(d), MAKS_NOMINAL);
@@ -66,6 +75,16 @@
     var k = Math.pow(10, desimal || 0);
     var v = Math.round(x * 100 * k) / k;
     return v.toString().replace('.', ',') + '%';
+  }
+
+  // Persen yang tampil di sebelah batasnya. Pembulatan tidak boleh membuat nilai tampak sama dengan batas:
+  // 9,6% dengan batas 10% ditulis "9,6%", bukan "10%". Untuk progres (batas 1), 99,6% tidak menjadi "100%".
+  function formatPersenBatas(x, batas, desimal) {
+    if (batas == null) batas = 1;
+    var teks = formatPersen(x, desimal);
+    if (!isFinite(x) || Math.abs(x - batas) < 1e-9 || teks !== formatPersen(batas, desimal)) return teks;
+    var v = x < batas ? Math.floor(x * 1000 + 1e-6) : Math.ceil(x * 1000 - 1e-6);
+    return (v / 10).toString().replace('.', ',') + '%';
   }
 
   /* ---------------- Tanggal ---------------- */
@@ -283,20 +302,29 @@
 
   /* ---------------- Usulan alokasi ---------------- */
 
+  // Bagian sekian persen, dibulatkan ke bawah. 1e-6 menahan galat pecahan biner (29% dari 1.500.000 = 434.999,99…).
+  function bagianPersen(nominal, persen) { return Math.floor(nominal * persen + 1e-6); }
+
   // persen: { kebutuhan, danaDarurat, pensiun, zakatInfak } (pecahan, total 1)
-  function alokasi(pendapatan, persen) {
+  // penghasilanBulan: total pemasukan bulan itu, karena nisab bulanan dilihat dari total sebulan,
+  // bukan dari satu pemasukan. bulan ("YYYY-MM") menentukan nisab yang berlaku.
+  function alokasi(pendapatan, persen, penghasilanBulan, bulan) {
     var p = PAR();
     var pos = p.alokasi.pos.map(function (x) {
       var pr = persen && persen[x.kunci] != null ? persen[x.kunci] : x.persen;
-      return { kunci: x.kunci, label: x.label, persen: pr, nominal: Math.floor(pendapatan * pr), warna: x.warna, ket: x.ket };
+      return { kunci: x.kunci, label: x.label, persen: pr, nominal: bagianPersen(pendapatan, pr), warna: x.warna, ket: x.ket };
     });
     // Selisih pembulatan masuk ke pos kebutuhan agar total sama persis.
     var total = pos.reduce(function (a, x) { return a + x.nominal; }, 0);
     var sumPersen = pos.reduce(function (a, x) { return a + x.persen; }, 0);
     if (Math.abs(sumPersen - 1) < 1e-6) pos[0].nominal += pendapatan - total;
-    var zakat = pendapatan >= p.zakat.nisabBulanan ? bulat(pendapatan * p.zakat.tarif) : 0;
+    var wajib = Math.max(pendapatan, penghasilanBulan || 0) >= nisabPada(bulan).bulanan;
+    var zakat = wajib ? bulat(pendapatan * p.zakat.tarif) : 0;
     var posZakat = pos[3];
+    posZakat.wajibZakat = wajib;
+    posZakat.zakatPenuh = zakat;
     posZakat.zakat = Math.min(zakat, posZakat.nominal);
+    posZakat.kurangZakat = zakat - posZakat.zakat;
     posZakat.infak = posZakat.nominal - posZakat.zakat;
     return pos;
   }
@@ -304,17 +332,27 @@
   /* ---------------- Dana darurat ---------------- */
 
   // Rata-rata pengeluaran bulanan dari bulan-bulan lengkap terakhir yang ada datanya.
+  // Bulan pertama yang baru dicatat sesudah tanggal 10 belum mewakili sebulan penuh, jadi tidak ikut dirata-rata.
+  var TANGGAL_MULAI_PENUH = 10;
   function rataPengeluaranBulanan(transaksi, hariIniISO, jumlahBulan) {
     jumlahBulan = jumlahBulan || PAR().danaDarurat.bulanRataRata;
     var kini = kunciBulan(hariIniISO);
-    var bulanAda = {};
+    var bulanAda = {}, pertama = null;
     transaksi.forEach(function (t) {
-      if (t.jenis === 'keluar' && t.tanggal.slice(0, 7) < kini) bulanAda[t.tanggal.slice(0, 7)] = (bulanAda[t.tanggal.slice(0, 7)] || 0) + t.nominal;
+      var b = t.tanggal.slice(0, 7);
+      if (!pertama || t.tanggal < pertama) pertama = t.tanggal;
+      if (t.jenis === 'keluar' && b < kini) bulanAda[b] = (bulanAda[b] || 0) + t.nominal;
     });
+    var sebagian = null; // bulan pertama yang tidak penuh
+    if (pertama && Number(pertama.slice(8, 10)) > TANGGAL_MULAI_PENUH && bulanAda[pertama.slice(0, 7)]) {
+      sebagian = { bulan: pertama.slice(0, 7), nilai: bulanAda[pertama.slice(0, 7)] };
+      delete bulanAda[sebagian.bulan];
+    }
     var kunci = Object.keys(bulanAda).sort().reverse().slice(0, jumlahBulan);
     if (!kunci.length) {
-      // Belum ada bulan lengkap: pakai bulan berjalan sebagai perkiraan.
+      // Belum ada bulan lengkap: perkiraan dari bulan berjalan, atau dari bulan pertama bila angkanya lebih besar.
       var berjalan = jumlah(dalamBulan(transaksi, kini), 'keluar');
+      if (sebagian && sebagian.nilai > berjalan) return { nilai: sebagian.nilai, bulan: [sebagian.bulan], perkiraan: true };
       return { nilai: berjalan, bulan: berjalan > 0 ? [kini] : [], perkiraan: true };
     }
     var total = kunci.reduce(function (a, k) { return a + bulanAda[k]; }, 0);
@@ -330,8 +368,9 @@
     };
   }
 
+  // Catatan yang sudah menjadi saldo dompet (dompetId terisi) tidak dihitung lagi supaya tidak dobel.
   function totalDanaDarurat(setoran) {
-    return setoran.reduce(function (a, s) { return a + (s.jenis === 'tarik' ? -s.nominal : s.nominal); }, 0);
+    return setoran.reduce(function (a, s) { return s.dompetId ? a : a + (s.jenis === 'tarik' ? -s.nominal : s.nominal); }, 0);
   }
 
   function progres(nilai, target) {
@@ -341,19 +380,29 @@
 
   /* ---------------- Zakat ---------------- */
 
-  function zakatPenghasilanBulan(penghasilan) {
-    var z = PAR().zakat;
-    var wajib = penghasilan >= z.nisabBulanan;
-    return { penghasilan: penghasilan, nisab: z.nisabBulanan, wajib: wajib, zakat: wajib ? bulat(penghasilan * z.tarif) : 0, tarif: z.tarif };
+  // Nisab yang berlaku pada satu tanggal. "YYYY-MM" dibaca sebagai akhir bulan itu; kosong = nisab sekarang.
+  function nisabPada(waktu) {
+    var z = PAR().zakat, kini = { bulanan: z.nisabBulanan, tahunan: z.nisabTahunan };
+    var t = waktu && waktu.length === 7 ? tanggalDalamBulan(waktu, 31) : waktu;
+    if (!t || t >= z.berlakuNisab) return kini;
+    var lama = (z.nisabLama || []).slice().sort(function (a, b) { return a.berlaku < b.berlaku ? 1 : -1; });
+    for (var i = 0; i < lama.length; i++) if (lama[i].berlaku <= t) return lama[i];
+    return lama[lama.length - 1] || kini;
+  }
+
+  function zakatPenghasilanBulan(penghasilan, bulan) {
+    var tarif = PAR().zakat.tarif, nisab = nisabPada(bulan).bulanan;
+    var wajib = penghasilan >= nisab;
+    return { penghasilan: penghasilan, nisab: nisab, wajib: wajib, zakat: wajib ? bulat(penghasilan * tarif) : 0, tarif: tarif };
   }
 
   // Akhir periode Januari–Desember.
-  function zakatPenghasilanTahun(totalSetahun, sudahDibayar) {
-    var z = PAR().zakat;
-    var wajib = totalSetahun >= z.nisabTahunan;
-    var zakatSetahun = wajib ? bulat(totalSetahun * z.tarif) : 0;
+  function zakatPenghasilanTahun(totalSetahun, sudahDibayar, tahun) {
+    var tarif = PAR().zakat.tarif, nisab = nisabPada(tahun ? tahun + '-12' : null).tahunan;
+    var wajib = totalSetahun >= nisab;
+    var zakatSetahun = wajib ? bulat(totalSetahun * tarif) : 0;
     return {
-      total: totalSetahun, nisab: z.nisabTahunan, wajib: wajib, zakatSetahun: zakatSetahun,
+      total: totalSetahun, nisab: nisab, wajib: wajib, zakatSetahun: zakatSetahun,
       sudahDibayar: sudahDibayar, kekurangan: Math.max(0, zakatSetahun - sudahDibayar)
     };
   }
@@ -362,10 +411,13 @@
   // Haul dimulai saat saldo mencapai nisab, dimulai ulang bila saldo turun
   // di bawah nisab, dan selesai setelah satu tahun Hijriah.
   function statusHaul(catatan, hariIniISO) {
-    var nisab = PAR().zakat.nisabTahunan;
+    var nisab = nisabPada(hariIniISO).tahunan;
     var tarif = PAR().zakat.tarif;
     var rek = catatan.filter(function (c) { return validISO(c.tanggal) && c.tanggal <= hariIniISO; })
       .slice().sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : a.tanggal > b.tanggal ? 1 : 0; });
+    // Dua catatan di tanggal yang sama: yang terakhir ditulis yang berlaku (biasanya pembetulan salah ketik).
+    rek = rek.filter(function (c, i) { return i === rek.length - 1 || rek[i + 1].tanggal !== c.tanggal; });
+    function cukup(saldo, t) { return saldo >= nisabPada(t).tahunan; }
     function saldoPada(t) {
       var s = null;
       for (var i = 0; i < rek.length; i++) { if (rek[i].tanggal <= t) s = rek[i].saldo; else break; }
@@ -379,15 +431,17 @@
         var akhir = akhirHaul(mulai);
         if (!akhir || akhir > batas) break;
         var saldoAkhir = saldoPada(akhir);
+        // Di hari haul berakhir saldonya sudah di bawah nisab: tidak wajib, haul dimulai ulang nanti.
+        if (!cukup(saldoAkhir, akhir)) { mulai = null; break; }
         selesai.push({ mulai: mulai, akhir: akhir, saldoAkhir: saldoAkhir, zakat: bulat(saldoAkhir * tarif) });
-        mulai = saldoAkhir >= nisab ? akhir : null;
+        mulai = akhir;
       }
     }
     for (var i = 0; i < rek.length; i++) {
       var r = rek[i];
       tutupHaulSampai(r.tanggal);
-      if (mulai && r.saldo < nisab) mulai = null;
-      if (!mulai && r.saldo >= nisab) mulai = r.tanggal;
+      if (mulai && !cukup(r.saldo, r.tanggal)) mulai = null;
+      if (!mulai && cukup(r.saldo, r.tanggal)) mulai = r.tanggal;
     }
     tutupHaulSampai(hariIniISO);
     var saldoTerakhir = rek.length ? rek[rek.length - 1].saldo : 0;
@@ -412,18 +466,22 @@
     return { jiwa: jiwa, perJiwa: perJiwa, total: jiwa * perJiwa };
   }
 
-  // Idulfitri (1 Syawal) untuk tahun Hijriah yang sedang/akan berjalan.
+  // Idulfitri (1 Syawal) untuk tahun Hijriah yang sedang/akan berjalan. Sampai 7 Syawal masih memakai tahun ini:
+  // Idulfitri menurut pemerintah bisa sehari sesudah Umm al-Qura, dan zakat yang ditandai saat Lebaran
+  // harus tercatat untuk Ramadan yang baru lewat.
+  var SYAWAL_MASIH_TAHUN_INI = 7;
   function jadwalFitrah(hariIniISO) {
     var h = hijriah(hariIniISO);
-    var tahun = h.m >= 10 && !(h.m === 10 && h.d === 1) ? h.y + 1 : h.y;
+    var tahun = h.m > 10 || (h.m === 10 && h.d > SYAWAL_MASIH_TAHUN_INI) ? h.y + 1 : h.y;
     var param = PAR().zakat.idulfitri[String(tahun)];
-    var idul = param ? param.tanggal : cariTanggalHijriah(tahun, 10, 1, tambahHari(hariIniISO, -1));
+    var idul = param ? param.tanggal : cariTanggalHijriah(tahun, 10, 1, tambahHari(hariIniISO, -SYAWAL_MASIH_TAHUN_INI - 3));
     var ramadan = cariTanggalHijriah(tahun, 9, 1, tambahHari(idul, -40));
     var pengingat = tambahHari(idul, -PAR().zakat.pengingatFitrahHariSebelum);
     return {
       tahunHijriah: tahun, idulfitri: idul, awalRamadan: ramadan, pengingat: pengingat,
       keterangan: param ? param.keterangan : 'Tanggal dihitung dari kalender Umm al-Qura; tanggal resmi pemerintah bisa berbeda satu hari.',
-      dalamMasaPengingat: hariIniISO >= ramadan && hariIniISO <= idul,
+      // Sehari sesudah 1 Syawal Umm al-Qura masih diingatkan, untuk yang mengikuti tanggal pemerintah.
+      dalamMasaPengingat: hariIniISO >= ramadan && hariIniISO <= tambahHari(idul, 1),
       sisaHari: selisihHari(hariIniISO, idul)
     };
   }
@@ -481,7 +539,7 @@
   root.BP_HITUNG = {
     MAKS_NOMINAL: MAKS_NOMINAL,
     bulat: bulat, formatAngka: formatAngka, formatRupiah: formatRupiah, formatRingkas: formatRingkas,
-    parseAngka: parseAngka, parseDesimal: parseDesimal, formatPersen: formatPersen,
+    parseAngka: parseAngka, parseDesimal: parseDesimal, formatPersen: formatPersen, formatPersenBatas: formatPersenBatas,
     BULAN: BULAN, BULAN_PENDEK: BULAN_PENDEK, HARI: HARI, BULAN_HIJRIAH: BULAN_HIJRIAH,
     keISO: keISO, validISO: validISO, tambahHari: tambahHari, selisihHari: selisihHari,
     kunciBulan: kunciBulan, tambahBulan: tambahBulan, jumlahHariBulan: jumlahHariBulan,
@@ -491,9 +549,9 @@
     cariTanggalHijriah: cariTanggalHijriah, akhirHaul: akhirHaul,
     dukungUmmAlQura: function () { siapkanUQ(); return dukungUQ; },
     dalamBulan: dalamBulan, ringkasBulan: ringkasBulan, saldoTercatat: saldoTercatat, arusKas: arusKas,
-    alokasi: alokasi, rataPengeluaranBulanan: rataPengeluaranBulanan, targetDanaDarurat: targetDanaDarurat,
+    alokasi: alokasi, bagianPersen: bagianPersen, rataPengeluaranBulanan: rataPengeluaranBulanan, targetDanaDarurat: targetDanaDarurat,
     totalDanaDarurat: totalDanaDarurat, progres: progres,
-    zakatPenghasilanBulan: zakatPenghasilanBulan, zakatPenghasilanTahun: zakatPenghasilanTahun,
+    nisabPada: nisabPada, zakatPenghasilanBulan: zakatPenghasilanBulan, zakatPenghasilanTahun: zakatPenghasilanTahun,
     statusHaul: statusHaul, zakatFitrah: zakatFitrah, jadwalFitrah: jadwalFitrah,
     nilaiMasaDepan: nilaiMasaDepan, simulasiPensiun: simulasiPensiun,
     totalTagihan: totalTagihan, bagiRata: bagiRata

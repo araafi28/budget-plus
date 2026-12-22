@@ -23,6 +23,10 @@
         'SK Ketua BAZNAS No. 15 Tahun 2026 (ditetapkan 21 Februari 2026, diumumkan BAZNAS 24 Februari 2026). ' +
         'Setara 85 gram emas 14 karat dengan harga rata-rata emas 2025.',
       berlakuNisab: '2026-02-21',
+      // Saat SK baru terbit: pindahkan angka di atas ke daftar ini sebelum menggantinya, misalnya
+      // { berlaku: '2026-02-21', bulanan: 7640144, tahunan: 91681728 }. Bulan dan haul yang sudah
+      // lewat tetap dihitung dengan nisab yang berlaku waktu itu.
+      nisabLama: [],
       dasarPenghasilan: 'Penghasilan bruto (sebelum pajak dan biaya hidup), tanpa haul.',
       periodeTahunan: 'Januari–Desember',
       pembanding24Karat: {

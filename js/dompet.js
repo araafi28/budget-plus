@@ -64,14 +64,14 @@
     var tag = opsi.pratinjau ? 'div' : 'a';
     return '<' + tag + ' class="kartu-dompet dw-' + w.warna + (w.bukuKas ? '' : ' luar') + '"' + (opsi.pratinjau ? '' : ' href="' + hrefDompet(w.id) + '"') + '>' +
       ui.ikonDompet(w, 18) + '<span class="nama">' + esc(w.nama || 'Nama dompet') + '</span>' +
-      '<strong class="angka">' + (opsi.sembunyi ? 'Rp•••••' : rp(saldo || 0)) + '</strong>' +
+      '<strong class="angka' + (!opsi.sembunyi && rp(saldo || 0).length > 14 ? ' lebih-kecil' : '') + '">' + (opsi.sembunyi ? 'Rp•••••' : rp(saldo || 0)) + '</strong>' +
       '<span class="ket">' + (w.bukuKas ? 'Di buku kas' : 'Di luar buku kas') + '</span></' + tag + '>';
   };
 
   ui.barisDompet = function (w, saldo, ket) {
     return '<a class="baris-dompet' + (w.bukuKas ? '' : ' luar') + '" href="' + hrefDompet(w.id) + '">' + ui.ikonDompet(w) +
       '<span class="teks"><span class="nama">' + esc(w.nama) + '</span><span class="ket">' + esc(ket) + '</span></span>' +
-      '<span class="nominal angka">' + rp(saldo || 0) + '</span>' + ikon('kanan', 18) + '</a>';
+      '<span class="sisi-kanan"><span class="nominal angka">' + rp(saldo || 0) + '</span>' + ikon('kanan', 18) + '</span></a>';
   };
 
   function ketDompet(w, bulan) {
@@ -98,7 +98,7 @@
     }
     var html = '<div class="tumpuk-16 sempit">' +
       '<section class="kartu ringkas-dompet tumpuk-8" aria-label="Ringkasan saldo">' +
-        '<span class="label redup">Total semua dompet</span><strong class="besar angka">' + rp(r.total) + '</strong>' +
+        '<span class="label redup">Total semua dompet</span>' + ui.besar(rp(r.total)) +
         '<div class="kisi-2"><div class="tumpuk-4"><span class="kecil redup">Di buku kas</span><strong class="angka">' + rp(r.bukuKas) + '</strong></div>' +
         '<div class="tumpuk-4"><span class="kecil redup">Di luar buku kas</span><strong class="angka">' + rp(r.luar) + '</strong></div></div></section>' +
       '<section class="tumpuk-8"><div class="judul-bagian"><h2>Dihitung di buku kas</h2><span class="kecil redup">' + bk.length + ' dompet</span></div>' +
@@ -132,7 +132,7 @@
         '<div class="baris">' + ui.ikonDompet(w, 22) + '<div class="isi-penuh tumpuk-4"><strong>' + esc(w.nama) + '</strong>' +
           '<span class="kecil redup">' + (n ? n + ' transaksi bulan ini' : 'Belum ada transaksi bulan ini') + ' · ' + (w.bukuKas ? 'Di buku kas' : 'Di luar buku kas') + '</span></div>' +
           (w.arsip ? ui.pil('Diarsipkan', 'netral') : '') + '</div>' +
-        '<div class="tumpuk-4"><span class="label redup">Saldo</span><strong class="besar angka">' + rp(s) + '</strong></div></section>';
+        '<div class="tumpuk-4"><span class="label redup">Saldo</span>' + ui.besar(rp(s)) + '</div></section>';
     if (w.arsip) {
       html += '<div class="kotak-info">' + ikon('arsip', 20) + '<div class="tumpuk-8"><span>Diarsipkan ' + H.formatTanggal(w.arsip, 'sedang') + '. Tidak tampil di Beranda dan pilihan Catat, tetapi saldonya tetap dihitung di total.</span>' +
         '<button type="button" class="tombol tombol-kecil tombol-garis" data-aksi="pulihkan-dompet"' + atrId(w.id) + ' style="align-self:flex-start">Pulihkan dompet</button></div></div>';
@@ -216,11 +216,13 @@
     if (!w || w.dihapus || w.arsip) return;
     if (satuSatunyaBukuKas(w)) { lembarTerkunci(w, w.nama + ' belum bisa diarsipkan'); return; }
     var s = BP.saldoDompet()[w.id], pk = BP.pemakaianDompet(w.id), a = atrId(w.id);
+    var henti = BP.tujuanAktif().filter(function (g) { return g.otomatis && (g.dariDompetId === w.id || g.dompetId === w.id); }).map(function (g) { return g.nama; });
     BP.isiLembar({
       judul: 'Arsipkan ' + w.nama + '?',
       isi: '<p class="redup">Dompet ini disembunyikan dari Beranda dan pilihan Catat. Riwayatnya tetap ada di Ringkasan, dan kamu bisa memulihkannya kapan saja.</p>' +
         (s !== 0 ? ui.kotakInfo('Saldonya masih ' + rp(s) + ' dan tetap dihitung di total. Kalau uangnya sudah tidak di rekening ini, pindahkan dulu ke dompet lain.', 'emas', 'peringatan') : '') +
         (pk ? ui.kotakInfo(esc(pk.label) + '. Progresnya tetap membaca saldo dompet ini.') : '') +
+        (henti.length ? ui.kotakInfo('Setoran otomatis ' + esc(henti.join(', ')) + ' berhenti selama dompet ini diarsipkan.', 'emas', 'ulang') : '') +
         '<div class="tumpuk-8"><button type="button" class="tombol tombol-primer tombol-penuh" data-aksi="arsipkan-dompet"' + a + '>Arsipkan</button>' +
         (s > 0 ? '<button type="button" class="tombol tombol-garis tombol-penuh" data-aksi="pindahkan-saldo"' + a + '>Pindahkan saldo dulu</button>' : '') +
         '<button type="button" class="tombol tombol-garis tombol-penuh" data-aksi="tutup-lembar">Batal</button></div>'
@@ -283,7 +285,7 @@
     if (!w || w.dihapus || BP.saldoDompet()[w.id] !== 0 || satuSatunyaBukuKas(w)) { BP.tutupLapisan(); return; }
     var dt = d();
     w.dihapus = BP.hariIni();
-    if (dt.danaDarurat.dompetId === w.id) dt.danaDarurat.dompetId = null;
+    if (dt.danaDarurat.dompetId === w.id) { dt.danaDarurat.dompetId = null; BP.serapSetoranDD(w.id); }
     if (dt.pensiun.dompetId === w.id) dt.pensiun.dompetId = null;
     if (dt.pengaturan.dompetTerakhir === w.id) dt.pengaturan.dompetTerakhir = null;
     var bawaan = BP.idDompetBawaan();
@@ -415,7 +417,10 @@
     else if (pakai === 'pensiun') dt.pensiun.dompetId = idW;
     else if (pakai.indexOf('tujuan:') === 0) {
       var g = BP.cariTujuan(pakai.slice(7));
-      if (g) g.dompetId = idW;
+      if (g) {
+        g.dompetId = idW;
+        if (g.dariDompetId === idW) g.dariDompetId = null;
+      }
     }
   }
 
@@ -430,7 +435,10 @@
     if (kembar) return galat(f, 'Sudah ada dompet bernama ' + nama + '. Pakai nama lain supaya mudah dibedakan.', f.elements.nama);
     var bukuKas = !!f.elements.bukuKas.checked;
     if (w && !bukuKas && w.bukuKas && satuSatunyaBukuKas(w)) return galat(f, 'Minimal satu dompet aktif harus dihitung di buku kas. Tambah dompet buku kas lain dulu.', f.elements.bukuKas);
-    var pakai = BP.nilaiRadio(f, 'pakai') || '';
+    var pakai = BP.nilaiRadio(f, 'pakai') || '', gPakai = pakai.indexOf('tujuan:') === 0 ? BP.cariTujuan(pakai.slice(7)) : null;
+    if (w && gPakai && gPakai.otomatis && gPakai.dariDompetId === w.id) {
+      return galat(f, 'Setoran otomatis ' + gPakai.nama + ' diambil dari dompet ini, jadi tidak bisa sekaligus menjadi tempat menyimpannya. Ganti asal setorannya dulu lewat Ubah rencana.', f.querySelector('input[name="pakai"]:checked'));
+    }
     if (!w) {
       w = { id: BP.uid(), saldoAwal: BP.nilaiUang(f.elements.saldo), dibuat: BP.hariIni(), arsip: null, dihapus: null, urut: urutBaru() };
       d().dompet.push(w);
@@ -440,6 +448,7 @@
     w.warna = BP.nilaiRadio(f, 'warna') || 'hijau';
     w.bukuKas = bukuKas;
     terapkanPakai(w.id, pakai);
+    if (!id && pakai === 'dana-darurat') BP.serapSetoranDD(w.id);
     BP.simpan();
     BP.toast(id ? 'Perubahan dompet tersimpan' : 'Dompet ' + nama + ' ditambahkan', 'centang');
     BP.kembali(id ? hrefDompet(id) : '#/dompet');
@@ -447,6 +456,7 @@
 
   /* ================= Sesuaikan saldo ================= */
 
+  var KETIK_SALDO = 'Ketik saldo yang sebenarnya.';
   function teksSelisih(selisih) {
     return selisih === 0 ? 'Sama dengan saldo yang tercatat.' : 'Selisih ' + rp(selisih, true) + ' dicatat sebagai penyesuaian.';
   }
@@ -458,9 +468,9 @@
     var html = '<form class="tumpuk-16 sempit" data-form="sesuaikan" novalidate><input type="hidden" name="idDompet" value="' + esc(w.id) + '">' +
       '<div class="kartu baris">' + ui.ikonDompet(w) + '<div class="isi-penuh tumpuk-4"><strong>' + esc(w.nama) + '</strong>' +
         '<span class="kecil redup">Saldo tercatat <span class="angka tebal">' + rp(s) + '</span></span></div></div>' +
-      ui.isianUang({ label: 'Saldo sebenarnya', nama: 'saldo', nilai: Math.max(0, s), ketik: 'sesuaikan', bantuan: 'Lihat saldo di rekening, aplikasi, atau dompet fisikmu, lalu ketik di sini.' }) +
-      '<p class="kecil" id="selisihSesuai" data-saldo="' + s + '" aria-live="polite">' + esc(teksSelisih(Math.max(0, s) - s)) + '</p>' +
-      '<div class="kisi-2"><label class="kolom"><span>Tanggal</span><input class="isian" type="date" name="tanggal" value="' + BP.hariIni() + '"></label>' +
+      ui.isianUang({ label: 'Saldo sebenarnya', nama: 'saldo', nilai: Math.max(0, s), tampilNol: s < 0, ketik: 'sesuaikan', bantuan: 'Lihat saldo di rekening, aplikasi, atau dompet fisikmu, lalu ketik di sini.' }) +
+      '<p class="kecil" id="selisihSesuai" data-saldo="' + s + '" aria-live="polite">' + esc(s === 0 ? KETIK_SALDO : teksSelisih(Math.max(0, s) - s)) + '</p>' +
+      '<div class="kisi-2">' + ui.isianTanggal({ label: 'Tanggal', nama: 'tanggal', nilai: BP.hariIni() }) +
         '<label class="kolom"><span>Catatan (opsional)</span><input class="isian" name="catatan" maxlength="120" placeholder="Contoh: biaya admin"></label></div>' +
       ui.kotakInfo('Penyesuaian bukan pemasukan atau pengeluaran, jadi Ringkasan dan robo budgeting tidak berubah.') +
       '<p class="galat" role="alert"></p><button class="tombol tombol-primer tombol-penuh" type="submit">Simpan penyesuaian</button></form>';
@@ -471,7 +481,7 @@
     var p = document.getElementById('selisihSesuai');
     if (!p) return;
     var lama = Number(p.getAttribute('data-saldo')) || 0;
-    p.textContent = el.value.trim() === '' ? 'Ketik saldo yang sebenarnya.' : teksSelisih(BP.nilaiUang(el) - lama);
+    p.textContent = el.value.trim() === '' ? KETIK_SALDO : teksSelisih(BP.nilaiUang(el) - lama);
   };
 
   form.sesuaikan = function (f) {
@@ -529,7 +539,7 @@
     var g = BP.tujuanDompet(b.id);
     if (g && nominal > 0 && !ubah) {
       var t = BP.terkumpulTujuan(g) + nominal;
-      teks += ' ' + g.nama + ' jadi ' + rp(t) + ' (' + H.formatPersen(Math.min(t / g.target, 9.99)) + ').';
+      teks += ' ' + g.nama + ' jadi ' + rp(t) + ' (' + H.formatPersenBatas(Math.min(t / BP.targetKini(g), 9.99)) + ').';
     }
     var html = ui.kotakInfo(esc(teks), '', j === 'sisih' ? 'celengan' : j === 'ambil' ? 'tunai' : 'pindah');
     var s = BP.saldoDompet()[a.id];
@@ -537,6 +547,12 @@
       html += ui.kotakInfo('Saldo ' + esc(a.nama) + ' tercatat ' + rp(s) + '. Kalau saldonya belum diperbarui, sesuaikan dulu lewat detail dompet.', 'emas', 'peringatan');
     }
     return html;
+  }
+
+  // Dompet di catatan pindah yang sudah dihapus. Mengubah nominal atau menghapus catatannya akan mengembalikan uang
+  // ke dompet yang tidak ada lagi, jadi hilang dari total.
+  function dompetHilang(p) {
+    return [p.dari, p.ke].map(BP.cariDompet).filter(function (w) { return w && w.dihapus; })[0] || null;
   }
 
   hal.pindah = function (q) {
@@ -552,11 +568,13 @@
     var kembali = g ? hrefTujuan(g.id) : q.dari ? hrefDompet(q.dari) : q.ke ? hrefDompet(q.ke) : p ? '#/riwayat' : '#/beranda';
     var o = { judul: p ? 'Ubah catatan pindah' : g ? 'Setor ke ' + g.nama : modeTab ? 'Catat transaksi' : 'Pindah saldo', nav: 'catat m-catat' };
     if (modeTab) o.judulAtas = true; else { o.kembali = kembali; o.tanpaNav = true; }
-    if (!p && aktif.length < 2) {
+    function ada(id) { var w = BP.cariDompet(id); return !!(w && !w.dihapus); }
+    // Dompet arsip yang masih bersaldo boleh dikosongkan walau hanya ada satu dompet aktif sebagai tujuannya.
+    var pilihanKe = aktif.filter(function (w) { return w.id !== q.dari; }).length;
+    if (!p && (ada(q.dari) ? pilihanKe < 1 : aktif.length < 2)) {
       o.html = '<div class="tumpuk-16 sempit">' + segmen + ui.kosong('pindah', 'Butuh minimal dua dompet', 'Pindah mencatat uang yang berpindah antardompet, misalnya dari rekening ke tunai atau ke tabungan. Tambah dompet dulu.', '<a class="tombol tombol-primer" href="#/dompet/tambah">Tambah dompet</a>') + '</div>';
       return o;
     }
-    function ada(id) { var w = BP.cariDompet(id); return !!(w && !w.dihapus); }
     var dari = p ? p.dari : ada(q.dari) ? q.dari : g && BP.dompetBisaDipakai(g.dariDompetId) ? g.dariDompetId : '';
     var ke = p ? p.ke : ada(q.ke) ? q.ke : g && ada(g.dompetId) ? g.dompetId : '';
     if (!p) {
@@ -574,26 +592,29 @@
     var catatan = p ? p.catatan : String(q.catatan || '').slice(0, 120);
     var saldo = BP.saldoDompet();
     var gLabel = g && g.dompetId === ke ? g : BP.tujuanDompet(ke);
+    var hilang = p ? dompetHilang(p) : null, wLain = hilang && BP.cariDompet(hilang.id === p.dari ? p.ke : p.dari);
     o.html = '<form class="form-catat" data-form="pindah" novalidate>' +
       (p ? '<input type="hidden" name="idPindah" value="' + esc(p.id) + '">' : '') +
       (g ? '<input type="hidden" name="tujuanId" value="' + esc(g.id) + '">' : '') +
       '<input type="hidden" name="asal" value="' + (modeTab ? 'tab' : 'konteks') + '"><input type="hidden" name="kembali" value="' + esc(kembali) + '">' +
       '<div class="kiri tumpuk-16">' + segmen +
+        (hilang ? ui.kotakInfo(esc(hilang.nama) + ' sudah dihapus, jadi nominal dan dompet di catatan ini dikunci supaya total uangmu tidak berubah. Tanggal dan catatannya masih bisa diubah.' +
+          (wLain && !wLain.dihapus ? ' Kalau saldo ' + esc(wLain.nama) + ' tidak cocok, pakai <a href="#/dompet/sesuaikan?id=' + enc(wLain.id) + '">Sesuaikan saldo</a>.' : ''), 'emas', 'info') : '') +
         '<div class="kartu-nominal"><span class="ikon-kotak" aria-hidden="true">' + ikon(gLabel ? 'bendera' : 'pindah', 24) + '</span>' +
           '<div class="isi-nominal"><label for="nominal" id="labelNominal">' + esc(labelNominalPindah(dari, ke, gLabel)) + '</label><div class="baris-nominal"><b aria-hidden="true">Rp</b>' +
-          '<input class="input-nominal" id="nominal" name="nominal" data-uang inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="0" value="' + (nominal ? H.formatAngka(nominal) : '') + '" aria-describedby="galatCatat" data-ubah="pindah"></div></div></div>' +
+          '<input class="input-nominal" id="nominal" name="nominal" data-uang inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="0" value="' + (nominal ? H.formatAngka(nominal) : '') + '" aria-describedby="galatCatat" data-ubah="pindah"' + (hilang ? ' readonly' : '') + '></div></div></div>' +
         '<div class="dua-dompet">' + ui.pilihDompet({ nama: 'dari', label: 'Dari', terpilih: dari, ganti: 'pindah', saldo: saldo, bolehDihapus: !!p }) +
           '<div class="pemisah-tukar"><button type="button" class="tombol-ikon tombol-tukar" data-aksi="tukar-dompet" aria-label="Tukar dompet asal dan tujuan">' + ikon('tukar', 20) + '</button></div>' +
           ui.pilihDompet({ nama: 'ke', label: 'Ke', terpilih: ke, ganti: 'pindah', saldo: saldo, bolehDihapus: !!p }) +
           '<div id="infoPindah" class="info-pindah tumpuk-8" aria-live="polite">' + infoPindah(dari, ke, nominal, !!p) + '</div></div>' +
         '<div class="baris-kecil">' +
-          '<label class="kolom-ikon">' + ikon('kalender', 18) + '<span class="sr">Tanggal</span><input class="isian" type="date" name="tanggal" value="' + tanggal + '" required></label>' +
+          ui.isianTanggal({ label: 'Tanggal', nama: 'tanggal', nilai: tanggal, ringkas: true }) +
           '<label class="kolom-ikon">' + ikon('pensil', 18) + '<span class="sr">Catatan</span><input class="isian" name="catatan" maxlength="120" placeholder="Catatan (opsional)" value="' + esc(catatan) + '" enterkeyhint="done"></label>' +
         '</div></div>' +
-      '<div class="kanan-catat tumpuk">' + BP.papanAngka() +
+      '<div class="kanan-catat tumpuk">' + (hilang ? '' : BP.papanAngka()) +
         '<p class="galat" id="galatCatat" role="alert"></p>' +
         '<button class="tombol tombol-primer tombol-penuh" type="submit">' + ikon('centang', 20) + (p ? 'Simpan perubahan' : 'Simpan') + '</button>' +
-        (p ? '<button class="tombol tombol-bahaya tombol-penuh" type="button" data-aksi="hapus-pindah"' + atrId(p.id) + '>' + ikon('sampah', 18) + 'Hapus catatan pindah</button>' : '') +
+        (p && !hilang ? '<button class="tombol tombol-bahaya tombol-penuh" type="button" data-aksi="hapus-pindah"' + atrId(p.id) + '>' + ikon('sampah', 18) + 'Hapus catatan pindah</button>' : '') +
       '</div></form>';
     o.setelah = function (main) {
       var inp = BP.pasangPapan(main);
@@ -641,6 +662,10 @@
     var okA = a && (!a.dihapus || (lama && lama.dari === a.id)), okB = b && (!b.dihapus || (lama && lama.ke === b.id));
     if (!okA || !okB) return galat(f, 'Pilih dompet asal dan tujuan.');
     if (a.id === b.id) return galat(f, 'Dompet asal dan tujuan harus berbeda.', e.ke);
+    var hilang = lama && dompetHilang(lama);
+    if (hilang && (nominal !== lama.nominal || a.id !== lama.dari || b.id !== lama.ke)) {
+      return galat(f, hilang.nama + ' sudah dihapus, jadi hanya tanggal dan catatannya yang bisa diubah.');
+    }
     var tanggal = e.tanggal.value;
     if (!H.validISO(tanggal)) return galat(f, 'Pilih tanggal yang valid.', e.tanggal);
     // Pindah ke dompet tujuan = setoran tujuan itu.
@@ -656,14 +681,14 @@
     var j = BP.jenisPindah(x);
     var pesan = lama ? 'Perubahan tersimpan' : g ? 'Setoran ' + g.nama + ' ' + rp(nominal) + ' tercatat'
       : j === 'sisih' ? rp(nominal) + ' disisihkan ke ' + b.nama : j === 'ambil' ? rp(nominal) + ' diambil dari ' + a.nama : rp(nominal) + ' dipindahkan ke ' + b.nama;
-    if (g && g.status === 'berjalan' && BP.terkumpulTujuan(g) >= g.target) pesan += '. Target ' + g.nama + ' sudah terkumpul';
+    if (g && g.status === 'berjalan' && BP.terkumpulTujuan(g) >= BP.targetKini(g)) pesan += '. Target ' + g.nama + ' sudah terkumpul';
     BP.toast(pesan, 'centang');
     if (e.asal.value === 'tab') BP.ganti('#/beranda'); else BP.kembali(e.kembali.value || '#/beranda');
   };
 
   aksi['hapus-pindah'] = function (el) {
     var p = BP.cariPindah(el.getAttribute('data-id'));
-    if (!p) return;
+    if (!p || dompetHilang(p)) return;
     BP.tanya({
       judul: 'Hapus catatan pindah ini?',
       isi: esc(BP.namaDompet(p.dari) + ' ke ' + BP.namaDompet(p.ke) + ' ' + rp(p.nominal) + ', ' + H.formatTanggal(p.tanggal, 'sedang')) + '. Saldo kedua dompet kembali seperti sebelum pindah.',
@@ -700,7 +725,7 @@
     else if (pakai >= total) ket += ' Tujuan baru akan butuh waktu lebih lama, kecuali setoran tujuan lain dikurangi.';
     var label = 'Ruang ' + rp(Math.max(0, total)) + ' per bulan. ' + rg.rincian.map(function (x) { return x.tujuan.nama + ' ' + rp(x.setoran); }).join(', ');
     return '<section class="kartu tumpuk-8 kartu-ruang" aria-labelledby="judulRuang"><div class="baris-antara"><h2 id="judulRuang" class="judul-kecil" style="margin:0">Ruang menabung untuk tujuan pribadi</h2>' + pil + '</div>' +
-      '<strong class="besar angka">' + rp(Math.max(0, total)) + '<span class="kecil redup tebal"> per bulan</span></strong>' +
+      ui.besar(rp(Math.max(0, total)), '', '<span class="kecil redup tebal"> per bulan</span>') +
       '<div class="bilah-ruang" role="img" aria-label="' + esc(label) + '">' + seg + '</div>' +
       (legenda ? '<div class="legenda-ruang">' + legenda + '</div>' : '') +
       '<p class="kecil redup">' + esc(ket) + '</p></section>';
@@ -711,43 +736,59 @@
     rg = rg || BP.ruangMenabung();
     var s = BP.statusDanaDarurat(), pDD = persenPos('danaDarurat', 0.15), jatah = Math.floor(rg.rataMasuk * pDD);
     var bIni = BP.bulanIni(), wId = s.dompet ? s.dompet.id : null;
-    var sudah = !!wId && d().pindah.some(function (p) { return p.ke === wId && p.tanggal.slice(0, 7) === bIni; });
+    var sudah = wId ? d().pindah.some(function (p) { return p.ke === wId && p.tanggal.slice(0, 7) === bIni; })
+      : d().danaDarurat.setoran.some(function (x) { return !x.dompetId && x.jenis !== 'tarik' && x.tanggal.slice(0, 7) === bIni; });
     var r = s.basis > 0 ? BP.hitungRencana({ target: s.target.awal, terkumpul: s.terkumpul, mode: 'setoran', setoran: jatah, sudahSetor: sudah }) : null;
     return { status: s, persen: pDD, jatah: jatah, rencana: r };
   };
 
-  function barisDanaDarurat(rg) {
-    var x = BP.rencanaDanaDarurat(rg), s = x.status, pDD = x.persen, jatah = x.jatah;
-    var ket;
-    if (s.basis > 0) {
-      var r = x.rencana;
-      ket = H.formatPersen(Math.min(s.progresAwal, 9.99)) + ' · ' + rp(s.terkumpul) + ' dari ' + rp(s.target.awal) + ' · Pos ' + H.formatPersen(pDD) +
-        (jatah > 0 ? ' · ' + rp(jatah) + '/bulan' : '') + (r.tercapai ? ' · target awal tercapai' : r.n ? ' · ' + H.namaBulan(r.bulanSelesai) : '');
-    } else ket = 'Target dihitung setelah ada catatan pengeluaran · Pos ' + H.formatPersen(pDD);
-    return ui.barisMenu({ href: '#/budget?tab=dana-darurat', ikon: 'perisai', judul: 'Dana darurat', ket: esc(ket) });
+  // Dana darurat dan pensiun tampil dengan kartu yang sama seperti tujuan pribadi, lengkap dengan bilah progresnya.
+  // o.progres kosong = belum ada target, jadi hanya keterangan dan panah.
+  function kartuPos(o) {
+    var rencana = '<span class="kecil redup">' + esc(o.rencana.filter(Boolean).join(' · ')) + '</span>';
+    var gambar = '<span class="ikon-bulat">' + ikon(o.ikon, 20) + '</span>', ket = '<span class="kecil redup">' + esc(o.ket) + '</span>';
+    if (o.progres == null) {
+      return '<a class="kartu kartu-tautan baris" href="' + o.href + '">' + gambar + '<div class="isi-penuh tumpuk-4"><strong>' + o.judul + '</strong>' + ket + rencana + '</div>' + ikon('kanan', 20) + '</a>';
+    }
+    return '<a class="kartu kartu-tautan kartu-tujuan tumpuk-8" href="' + o.href + '">' +
+      '<div class="baris">' + gambar + '<div class="isi-penuh tumpuk-4"><div class="baris-antara"><strong>' + o.judul + '</strong><strong class="angka">' + o.persen + '</strong></div>' + ket + '</div></div>' +
+      ui.progres(o.progres, '', 'Progres ' + o.judul) + rencana + '</a>';
   }
 
-  function barisPensiun(rg, saldo) {
+  function kartuDanaDarurat(rg) {
+    var x = BP.rencanaDanaDarurat(rg), s = x.status, r = x.rencana, ada = s.basis > 0;
+    return kartuPos({
+      href: '#/budget?tab=dana-darurat', ikon: 'perisai', judul: 'Dana darurat',
+      progres: ada ? Math.min(1, s.progresAwal) : null, persen: ada ? H.formatPersenBatas(Math.min(s.progresAwal, 9.99)) : '',
+      ket: ada ? rp(s.terkumpul) + ' dari ' + rp(s.target.awal) : 'Target dihitung setelah ada catatan pengeluaran',
+      rencana: ['Pos ' + H.formatPersen(x.persen), x.jatah > 0 ? rp(x.jatah) + '/bulan' : '', !ada ? '' : r.tercapai ? 'target awal tercapai' : r.n ? H.namaBulan(r.bulanSelesai) : '']
+    });
+  }
+
+  function kartuPensiun(rg, saldo) {
     var ps = d().pensiun, pP = persenPos('pensiun', 0.10);
     var w = BP.cariDompet(ps.dompetId), terkumpul = w && !w.dihapus ? Math.max(0, saldo[w.id] || 0) : 0;
     var setoran = ps.setoran || Math.floor(rg.rataMasuk * pP);
     var frac = ps.target ? terkumpul / ps.target : 0;
-    var ket = (ps.target ? H.formatPersen(Math.min(frac, 9.99), frac < 0.1 ? 1 : 0) + ' · ' + rp(terkumpul) + ' dari ' + H.formatRingkas(ps.target) : w ? 'Terkumpul ' + rp(terkumpul) : 'Belum ada dompet pensiun') +
-      ' · Pos ' + H.formatPersen(pP) + (setoran ? ' · ' + rp(setoran) + '/bulan' : '') + ' · lihat simulasi';
-    return ui.barisMenu({ href: '#/pensiun', ikon: 'celengan', judul: 'Pensiun', ket: esc(ket) });
+    return kartuPos({
+      href: '#/pensiun', ikon: 'celengan', judul: 'Pensiun',
+      progres: ps.target ? Math.min(1, frac) : null, persen: H.formatPersenBatas(Math.min(frac, 9.99), 1, frac < 0.1 ? 1 : 0),
+      ket: ps.target ? rp(terkumpul) + ' dari ' + rp(ps.target) : w ? 'Terkumpul ' + rp(terkumpul) : 'Belum ada dompet pensiun',
+      rencana: ['Pos ' + H.formatPersen(pP), setoran ? rp(setoran) + '/bulan' : '', 'lihat simulasi']
+    });
   }
 
-  function ketRencana(r) {
-    return r.tercapai ? 'Target sudah terkumpul' : r.n ? rp(r.setoranBulan) + '/bulan · ' + H.namaBulan(r.bulanSelesai) : r.tanpaSetoran ? 'Setoran per bulan belum diisi' : 'Butuh lebih dari 50 tahun';
+  function ketRencana(r, g) {
+    return r.tercapai ? 'Target sudah terkumpul' : r.lewat ? 'Lewat dari target ' + H.namaBulan(g.bulanTarget) + ', kurang ' + rp(r.sisa) : r.n ? rp(r.setoranBulan) + '/bulan · ' + H.namaBulan(r.bulanSelesai) : r.tanpaSetoran ? 'Setoran per bulan belum diisi' : 'Butuh lebih dari 50 tahun';
   }
   BP.ketRencana = ketRencana;
 
   function kartuTujuan(g, saldo) {
     var w = BP.cariDompet(g.dompetId), r = BP.rencanaTujuan(g, saldo), t = BP.terkumpulTujuan(g, saldo);
     return '<a class="kartu kartu-tautan kartu-tujuan tumpuk-8' + (w && !w.dihapus ? ' dw-' + w.warna : '') + '" href="' + hrefTujuan(g.id) + '">' +
-      '<div class="baris">' + ikonTujuan(g) + '<div class="isi-penuh tumpuk-4"><div class="baris-antara"><strong>' + esc(g.nama) + '</strong><strong class="angka">' + H.formatPersen(r.progres) + '</strong></div>' +
-      '<span class="kecil redup">' + rp(t) + ' dari ' + rp(g.target) + '</span></div></div>' +
-      ui.progres(r.progres, '', 'Progres ' + g.nama) + '<span class="kecil redup">' + esc(ketRencana(r)) + '</span></a>';
+      '<div class="baris">' + ikonTujuan(g) + '<div class="isi-penuh tumpuk-4"><div class="baris-antara"><strong>' + esc(g.nama) + '</strong><strong class="angka">' + H.formatPersenBatas(r.progres) + '</strong></div>' +
+      '<span class="kecil redup">' + rp(t) + ' dari ' + rp(r.target) + '</span></div></div>' +
+      ui.progres(r.progres, '', 'Progres ' + g.nama) + '<span class="kecil redup">' + esc(ketRencana(r, g)) + '</span></a>';
   }
 
   function barisSelesai(g, saldo) {
@@ -769,7 +810,7 @@
     var selesai = dt.tujuan.filter(function (g) { return g.status !== 'berjalan'; }).sort(function (a, b) { return (a.selesai || '') < (b.selesai || '') ? 1 : -1; });
     var html = '<div class="tumpuk-16 sempit">' + kartuRuang(rg) +
       '<section class="tumpuk-8"><div class="judul-bagian"><h2>Dari robo budgeting</h2><span class="kecil redup">2 tujuan</span></div>' +
-        '<div class="kartu-daftar">' + barisDanaDarurat(rg) + barisPensiun(rg, saldo) + '</div></section>' +
+        kartuDanaDarurat(rg) + kartuPensiun(rg, saldo) + '</section>' +
       '<section class="tumpuk-8"><div class="judul-bagian"><h2>Tujuan pribadi</h2><span class="kecil redup">' + aktif.length + ' tujuan</span></div>' +
         (aktif.length ? aktif.map(function (g) { return kartuTujuan(g, saldo); }).join('')
           : '<div class="kartu">' + ui.kosong('bendera', 'Belum ada tujuan pribadi', 'Misalnya motor, liburan, atau biaya kuliah. Budget+ menghitung setoran per bulan atau kapan tujuanmu tercapai.') + '</div>') + '</section>';
@@ -815,16 +856,6 @@
     return L.filter(function (w) { return !w.bukuKas; }).concat(L.filter(function (w) { return w.bukuKas; }));
   }
 
-  function opsiBulanTarget(terpilih) {
-    var mulai = H.tambahBulan(BP.bulanIni(), 1), s = '';
-    if (terpilih && terpilih < mulai) s += '<option value="' + terpilih + '" selected>' + H.namaBulan(terpilih) + ' (sudah lewat)</option>';
-    for (var i = 0; i < 180; i++) {
-      var b = H.tambahBulan(mulai, i);
-      s += '<option value="' + b + '"' + (b === terpilih ? ' selected' : '') + '>' + H.namaBulan(b) + '</option>';
-    }
-    return s;
-  }
-
   function halamanFormTujuan(g) {
     var saldo = BP.saldoDompet();
     var L = dompetSimpanan(g);
@@ -833,19 +864,19 @@
     var bulanTarget = g && g.bulanTarget ? g.bulanTarget : H.tambahBulan(BP.bulanIni(), 12);
     var hari = g ? g.hariSetor : 25, oto = g ? g.otomatis : true, naik = g ? g.kenaikan : 0;
     var dari = g && BP.dompetBisaDipakai(g.dariDompetId) ? g.dariDompetId : (BP.dompetAktif().filter(function (w) { return w.bukuKas; })[0] || {}).id;
-    var opsiHari = '';
-    for (var i = 1; i <= 28; i++) opsiHari += '<option value="' + i + '"' + (i === hari ? ' selected' : '') + '>Tanggal ' + i + '</option>';
     var html = '<form class="tumpuk-16 sempit" data-form="tujuan" novalidate>' + (g ? '<input type="hidden" name="idTujuan" value="' + esc(g.id) + '">' : '') +
       '<label class="kolom"><span>Nama tujuan</span><input class="isian" name="nama" maxlength="40" autocomplete="off" placeholder="Contoh: Motor, Liburan, Laptop kuliah" value="' + esc(g ? g.nama : '') + '" data-ubah="hitung-tujuan"></label>' +
-      ui.isianUang({ label: 'Target dana', nama: 'target', nilai: g ? g.target : 0, ketik: 'hitung-tujuan', wajib: true }) +
+      // Dengan kenaikan harga, yang diisi adalah harga sekarang.
+      ui.isianUang({ label: 'Target dana', nama: 'target', nilai: g ? BP.targetKini(g) : 0, ketik: 'hitung-tujuan', wajib: true,
+        bantuan: g && BP.targetKini(g) !== g.target ? 'Harga sekarang. Semula ' + rp(g.target) + ' pada ' + H.namaBulan(g.targetSejak.slice(0, 7)) + ', naik ' + teksNaik(g.kenaikan) + ' per tahun.' : '' }) +
       ui.pilihDompet({ nama: 'simpan', label: 'Disimpan di dompet', labelDiAtas: true, judul: 'Simpan di dompet mana?', terpilih: pilih, ganti: 'hitung-tujuan', saldo: saldo, daftar: L, luarDulu: true, bantuan: 'bantuSimpan',
         baru: { nilai: BARU, nama: 'Dompet baru', ket: 'Dibuat di luar buku kas saat tujuan ini disimpan' } }) +
       '<div id="kolomTerkumpul"' + (pilih === BARU ? '' : ' hidden') + '>' + ui.isianUang({ label: 'Sudah terkumpul (opsional)', nama: 'terkumpul', ketik: 'hitung-tujuan', bantuan: 'Uang yang sudah kamu sisihkan untuk tujuan ini. Jadi saldo awal dompet barunya.' }) + '</div>' +
       '<fieldset class="tumpuk-8"><legend class="label-kolom">Hitung dari</legend><div class="segmen" role="radiogroup" aria-label="Hitung dari">' +
         ui.radioSegmen('mode', [['setoran', 'Setoran per bulan'], ['tanggal', 'Tanggal tercapai']], mode, 'hitung-tujuan') + '</div></fieldset>' +
       '<div id="kolomSetoran"' + (mode === 'tanggal' ? ' hidden' : '') + '>' + ui.isianUang({ label: 'Bisa menabung per bulan', nama: 'setoran', nilai: g && g.mode === 'setoran' ? g.setoran : 0, ketik: 'hitung-tujuan' }) + '</div>' +
-      '<label class="kolom" id="kolomTanggal"' + (mode === 'setoran' ? ' hidden' : '') + '><span>Mau tercapai</span><select class="isian" name="bulanTarget" data-ganti="hitung-tujuan">' + opsiBulanTarget(bulanTarget) + '</select></label>' +
-      '<label class="kolom"><span>Setor tiap</span><select class="isian" name="hariSetor" data-ganti="hitung-tujuan">' + opsiHari + '</select></label>' +
+      ui.isianBulan({ label: 'Mau tercapai', nama: 'bulanTarget', nilai: bulanTarget, jumlah: 180, judul: 'Mau tercapai kapan?', ganti: 'hitung-tujuan', idKolom: 'kolomTanggal', sembunyi: mode === 'setoran' }) +
+      ui.isianHari({ label: 'Setor tiap', nama: 'hariSetor', nilai: hari, maks: 28, judul: 'Setor tiap tanggal berapa?', ganti: 'hitung-tujuan', ket: 'Sampai tanggal 28 supaya selalu ada di setiap bulan.' }) +
       '<div class="kartu tumpuk-8"><div class="baris"><div class="isi-penuh tumpuk-4"><label class="tebal" for="pakaiNaik">Hitung kenaikan harga (opsional)</label>' +
           '<span class="kecil redup">Untuk barang yang harganya biasa naik, misalnya kendaraan.</span></div>' +
           '<label class="sakelar"><input type="checkbox" role="switch" id="pakaiNaik" name="pakaiNaik"' + (naik ? ' checked' : '') + ' data-ganti="hitung-tujuan"><span></span></label></div>' +
@@ -854,7 +885,7 @@
       '<div class="kartu tumpuk-8"><div class="baris"><div class="isi-penuh tumpuk-4"><label class="tebal" for="otomatis">Ingatkan setoran tiap bulan</label>' +
           '<span class="kecil redup">Lewat Auto Catat. Saat jatuh tanggal, muncul pengingat untuk mencatat pindah ke dompet tujuan.</span></div>' +
           '<label class="sakelar"><input type="checkbox" role="switch" id="otomatis" name="otomatis"' + (oto ? ' checked' : '') + ' data-ganti="hitung-tujuan"><span></span></label></div>' +
-        '<div id="kolomDari"' + (oto ? '' : ' hidden') + '>' + ui.pilihDompet({ nama: 'dari', label: 'Dipindah dari', terpilih: dari, saldo: saldo }) + '</div></div>' +
+        '<div id="kolomDari"' + (oto ? '' : ' hidden') + '>' + ui.pilihDompet({ nama: 'dari', label: 'Dari', judul: 'Dipindah dari dompet mana?', terpilih: dari, saldo: saldo }) + '</div></div>' +
       '<p class="galat" role="alert"></p>' +
       '<button class="tombol tombol-primer tombol-penuh" type="submit">' + (g ? 'Simpan perubahan' : 'Simpan tujuan') + '</button>' +
       '<p class="catatan-kaki">Menabung dulu sebelum membeli membantumu terhindar dari cicilan berbunga. Hitungan lurus tanpa imbal hasil.</p></form>';
@@ -880,16 +911,19 @@
       terkumpul: simpan === BARU ? BP.nilaiUang(e.terkumpul) : Math.max(0, saldo[simpan] || 0),
       mode: BP.nilaiRadio(f, 'mode') === 'tanggal' ? 'tanggal' : 'setoran', setoran: BP.nilaiUang(e.setoran),
       bulanTarget: e.bulanTarget.value, hariSetor: Number(e.hariSetor.value) || 25,
-      kenaikan: e.pakaiNaik.checked && isFinite(k) && k > 0 ? Math.min(50, Math.round(k * 10) / 10) : 0,
+      kenaikan: e.pakaiNaik.checked && isFinite(k) && k > 0 ? Math.round(k * 10) / 10 : 0,
       otomatis: !!e.otomatis.checked, dari: e.dari ? e.dari.value : null, pilihan: BP.nilaiRadio(f, 'pilihan')
     };
-    var bIni = BP.bulanIni();
-    m.sudahSetor = g ? (BP.sudahSetorBulan(g, bIni) || g.dilewati.indexOf(bIni) >= 0)
-      : simpan !== BARU && BP.sudahSetorBulan({ id: null, dompetId: simpan }, bIni);
+    // Pratinjau memakai aturan yang sama dengan rencana sesudah disimpan.
+    var bIni = BP.bulanIni(), u = { id: g ? g.id : null, dompetId: simpan === BARU ? null : simpan, dariDompetId: m.dari, otomatis: m.otomatis, hariSetor: m.hariSetor,
+      dibuat: g ? g.dibuat : BP.hariIni(), dilewati: g ? g.dilewati : [] };
+    m.sudahSetor = BP.sudahSetorBulan(u, bIni) || u.dilewati.indexOf(bIni) >= 0;
+    m.menunggu = BP.setoranMenunggu(u, simpan === BARU);
     return m;
   }
+  var NAIK_MAKS = 50;
   function rencanaDari(m, ganti) {
-    var o = { target: m.target, terkumpul: m.terkumpul, mode: m.mode, setoran: m.setoran, bulanTarget: m.bulanTarget, hariSetor: m.hariSetor, kenaikan: m.kenaikan, sudahSetor: m.sudahSetor };
+    var o = { target: m.target, terkumpul: m.terkumpul, mode: m.mode, setoran: m.setoran, bulanTarget: m.bulanTarget, hariSetor: m.hariSetor, kenaikan: m.kenaikan, sudahSetor: m.sudahSetor, menunggu: m.menunggu };
     if (ganti) Object.keys(ganti).forEach(function (k) { o[k] = ganti[k]; });
     return BP.hitungRencana(o);
   }
@@ -910,10 +944,11 @@
     if (bantu) {
       bantu.textContent = m.simpan === BARU ? 'Budget+ membuat dompet “' + ('Tabungan ' + (m.nama || 'tujuan')).slice(0, 30) + '” di luar buku kas. Saldonya jadi progres tujuan ini.'
         : ws && ws.bukuKas ? 'Dompet ini dihitung di buku kas, jadi tabungannya bisa ikut terpakai belanja. Sebaiknya pilih dompet di luar buku kas.'
-        : 'Dompet di luar buku kas. Saldonya jadi progres awal' + (m.target > 0 ? ': ' + H.formatPersen(Math.min(1, m.terkumpul / m.target)) : '') + '.';
+        : 'Dompet di luar buku kas. Saldonya jadi progres awal' + (m.target > 0 ? ': ' + H.formatPersenBatas(Math.min(1, m.terkumpul / m.target)) : '') + '.';
     }
     if (!el) return;
     if (!(m.target > 0)) { el.innerHTML = '<p class="kecil redup">Isi target dana untuk melihat perkiraan.</p>'; return; }
+    if (m.kenaikan > NAIK_MAKS) { el.innerHTML = ui.kotakInfo('Kenaikan harga paling tinggi ' + NAIK_MAKS + '% per tahun.', 'peringatan'); return; }
     var r = rencanaDari(m), h = '';
     if (r.tercapai) {
       el.innerHTML = '<strong>Saldo dompet ini sudah mencapai target.</strong><span class="kecil redup">Sesudah disimpan, kamu bisa langsung menandainya tercapai.</span>';
@@ -921,10 +956,10 @@
     }
     if (r.tanpaSetoran) { el.innerHTML = '<p class="kecil redup">Isi berapa yang bisa kamu tabung per bulan untuk melihat kapan tujuanmu tercapai.</p>'; return; }
     if (r.terlaluLama) { el.innerHTML = ui.kotakInfo('Dengan setoran ini, target butuh lebih dari 50 tahun. Naikkan setoran atau turunkan target.', 'peringatan'); return; }
-    if (m.mode === 'tanggal' && r.lewat) { el.innerHTML = ui.kotakInfo('Bulan itu sudah lewat. Pilih bulan sesudah ' + H.namaBulan(r.mulai) + '.', 'peringatan'); return; }
+    if (m.mode === 'tanggal' && r.lewat) { el.innerHTML = ui.kotakInfo('Setoran berikutnya paling cepat ' + H.namaBulan(r.mulai) + '. Pilih bulan itu atau sesudahnya.', 'peringatan'); return; }
     if (m.mode === 'tanggal') {
       var thnSama = r.mulai.slice(0, 4) === r.bulanSelesai.slice(0, 4);
-      h += '<span class="label redup">Perlu menabung</span><strong class="besar angka">' + rp(r.setoranBulan) + '<span class="kecil redup tebal"> per bulan</span></strong>' +
+      h += '<span class="label redup">Perlu menabung</span>' + ui.besar(rp(r.setoranBulan), '', '<span class="kecil redup tebal"> per bulan</span>') +
         '<span class="kecil">' + r.n + ' kali setor dari ' + (thnSama ? H.namaBulanSaja(r.mulai) : H.namaBulan(r.mulai)) + ' sampai ' + H.namaBulan(r.bulanSelesai) + ', tiap tanggal ' + r.hariSetor + '.</span>';
     } else {
       h += '<span class="label redup">Perkiraan tercapai</span><strong class="besar">' + H.namaBulan(r.bulanSelesai) + '</strong>' +
@@ -932,7 +967,7 @@
     }
     if (m.kenaikan) h += '<span class="kecil redup">Dengan kenaikan ' + teksNaik(m.kenaikan) + ' per tahun, target saat tercapai sekitar ' + rp(r.targetAkhir) + '.</span>';
     h += '<div class="jejak-tujuan">' + ui.progres(r.progres, '', 'Progres awal') +
-      '<div class="baris-antara kecil redup"><span>' + H.namaBulan(BP.bulanIni()) + ' · ' + H.formatRingkas(m.terkumpul) + '</span><span>' + H.namaBulan(r.bulanSelesai) + ' · ' + H.formatRingkas(r.targetAkhir) + '</span></div></div>';
+      '<div class="baris-antara kecil redup"><span>' + H.namaBulan(BP.bulanIni()) + ' · <span class="utuh">' + H.formatRingkas(m.terkumpul) + '</span></span><span class="kanan">' + H.namaBulan(r.bulanSelesai) + ' · <span class="utuh">' + H.formatRingkas(r.targetAkhir) + '</span></span></div></div>';
     var rg = BP.ruangMenabung(m.g ? m.g.id : null);
     if (!rg.bisa) {
       h += ui.kotakInfo('Ruang menabung belum bisa dicek karena belum ada pemasukan di dompet buku kas.');
@@ -984,10 +1019,11 @@
     }
     if (m.mode === 'setoran' && !(m.setoran > 0)) return galat(f, 'Isi berapa yang bisa kamu tabung per bulan.', e.setoran);
     if (e.pakaiNaik.checked && !(m.kenaikan > 0)) return galat(f, 'Isi kenaikan harga per tahun, misalnya 5.', e.kenaikan);
+    if (m.kenaikan > NAIK_MAKS) return galat(f, 'Kenaikan harga paling tinggi ' + NAIK_MAKS + '% per tahun.', e.kenaikan);
     if (m.otomatis && !BP.dompetBisaDipakai(m.dari)) return galat(f, 'Pilih dompet asal setoran.', e.dari);
     if (m.otomatis && m.dari === m.simpan) return galat(f, 'Dompet asal setoran harus berbeda dengan dompet penyimpanan.', e.dari);
     var r = rencanaDari(m);
-    if (m.mode === 'tanggal' && r.lewat) return galat(f, 'Bulan tercapai sudah lewat. Pilih bulan sesudahnya.', e.bulanTarget);
+    if (m.mode === 'tanggal' && r.lewat) return galat(f, 'Setoran berikutnya paling cepat ' + H.namaBulan(r.mulai) + '. Pilih bulan itu atau sesudahnya.', e.bulanTarget);
     if (r.terlaluLama) return galat(f, 'Dengan setoran ini, target butuh lebih dari 50 tahun. Naikkan setoran atau turunkan target.', e.setoran);
     var mode = m.mode, setoran = m.mode === 'setoran' ? m.setoran : r.setoranBulan, bulanTarget = m.mode === 'tanggal' ? m.bulanTarget : null;
     if (m.pilihan === 'mundur' && !r.tercapai) {
@@ -1006,7 +1042,9 @@
       g = { id: BP.uid(), dilewati: [], status: 'berjalan', selesai: null, terkumpulSelesai: null, dibuat: BP.hariIni() };
       dt.tujuan.push(g);
     }
-    g.nama = m.nama; g.target = m.target; g.dompetId = idDompet; g.mode = mode; g.setoran = setoran; g.bulanTarget = bulanTarget;
+    // Kenaikan harga dihitung sejak target ini ditulis. Bila target dan kenaikannya tidak diubah, tanggalnya tetap.
+    if (!m.g || m.target !== BP.targetKini(g) || m.kenaikan !== g.kenaikan) { g.target = m.target; g.targetSejak = BP.hariIni(); }
+    g.nama = m.nama; g.dompetId = idDompet; g.mode = mode; g.setoran = setoran; g.bulanTarget = bulanTarget;
     g.hariSetor = m.hariSetor; g.kenaikan = m.kenaikan; g.otomatis = m.otomatis;
     g.dariDompetId = BP.dompetBisaDipakai(m.dari) && m.dari !== idDompet ? m.dari : null;
     if (g.otomatis && !g.dariDompetId) g.otomatis = false;
@@ -1023,20 +1061,23 @@
     var saldo = BP.saldoDompet(), w = BP.cariDompet(g.dompetId), wOk = !!(w && !w.dihapus);
     var berjalan = g.status === 'berjalan';
     var r = BP.rencanaTujuan(g, saldo), t = BP.terkumpulTujuan(g, saldo);
-    var tampilT = berjalan || g.terkumpulSelesai == null ? t : g.terkumpulSelesai;
-    var prog = g.target > 0 ? Math.min(1, tampilT / g.target) : 0;
+    var tampilT = berjalan || g.terkumpulSelesai == null ? t : g.terkumpulSelesai, target = berjalan ? r.target : g.target;
+    var prog = target > 0 ? Math.min(1, tampilT / target) : 0;
     var a = atrId(g.id);
     var html = '<div class="tumpuk-16 sempit">' +
       '<section class="kartu tumpuk-8 kepala-tujuan' + (wOk ? ' dw-' + w.warna : '') + '">' +
-        '<div class="baris">' + ikonTujuan(g, 22) + '<div class="isi-penuh tumpuk-4"><span class="label redup">Terkumpul</span>' +
-          '<strong class="besar angka">' + rp(tampilT) + '</strong><span class="kecil redup">dari target ' + rp(g.target) + '</span></div>' +
+        '<div class="baris">' + ikonTujuan(g, 22) + '<div class="isi-penuh tumpuk-4"><div class="baris-antara"><span class="label redup">Terkumpul</span>' +
           (berjalan ? '' : ui.pil(g.status === 'tercapai' ? 'Tercapai' : 'Dibatalkan', g.status === 'tercapai' ? '' : 'netral')) + '</div>' +
+          ui.besar(rp(tampilT)) + '<span class="kecil redup">dari target ' + rp(target) + '</span></div></div>' +
         ui.progres(prog, '', 'Progres ' + g.nama) +
-        '<div class="baris-antara kecil"><span class="tebal">' + H.formatPersen(prog) + ' tercapai</span><span>' + (tampilT < g.target ? 'Kurang ' + rp(g.target - tampilT) : 'Target terkumpul') + '</span></div></section>';
+        '<div class="baris-antara kecil"><span class="tebal">' + H.formatPersenBatas(prog) + ' tercapai</span><span>' + (tampilT < target ? 'Kurang ' + rp(target - tampilT) : 'Target terkumpul') + '</span></div></section>';
     if (berjalan) {
       if (r.tercapai) {
         html += '<div class="kotak-info">' + ikon('centang', 20) + '<div class="tumpuk-8"><span>Saldo ' + esc(wOk ? w.nama : 'dompetnya') + ' sudah mencapai target. Tandai tercapai supaya setorannya berhenti.</span>' +
           '<button type="button" class="tombol tombol-kecil tombol-primer" data-aksi="minta-tercapai"' + a + ' style="align-self:flex-start">Tandai tercapai</button></div></div>';
+      } else if (r.lewat) {
+        html += '<div class="kotak-info emas">' + ikon('peringatan', 20) + '<div class="tumpuk-8"><span>Rencananya selesai ' + H.namaBulan(g.bulanTarget) + ', tetapi masih kurang ' + rp(r.sisa) + '. Pilih bulan baru atau ubah setorannya.</span>' +
+          '<a class="tombol tombol-kecil tombol-primer" href="#/tujuan/ubah?id=' + enc(g.id) + '" style="align-self:flex-start">Ubah rencana</a></div></div>';
       } else if (r.n) {
         var rg = BP.ruangMenabung(g.id, saldo);
         var lebih = rg.bisa && r.setoranBulan > rg.ruang;
@@ -1061,23 +1102,26 @@
           : 'Dibatalkan ' + tgl + '. ' + (wOk ? 'Saldo ' + rp(saldo[w.id] || 0) + ' tetap di ' + esc(w.nama) + '.' : '')) + '</span>' +
         '<button type="button" class="tombol tombol-kecil tombol-garis" data-aksi="aktifkan-tujuan"' + a + ' style="align-self:flex-start">Aktifkan lagi</button></div></div>';
     }
-    html += '<section class="tumpuk-8"><h2 class="judul-kecil">Rencana</h2><div class="kartu-daftar">' +
+    html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Rencana</h2></div><div class="kartu-daftar">' +
       barisInfo('Disimpan di', wOk ? '<a href="' + hrefDompet(w.id) + '">' + esc(w.nama) + '</a>' : 'Belum ada dompet') +
-      barisInfo('Setoran rutin', r.setoranBulan ? rp(r.setoranBulan) + ' per bulan, tiap tanggal ' + g.hariSetor : '-') +
+      barisInfo('Setoran rutin', r.setoranBulan && !r.lewat ? rp(r.setoranBulan) + '/bulan, <span class="utuh">tiap tanggal ' + g.hariSetor + '</span>' : '-') +
       barisInfo('Kenaikan harga', g.kenaikan ? teksNaik(g.kenaikan) + ' per tahun' : 'Tidak dihitung') +
+      (target !== g.target ? barisInfo('Target semula', rp(g.target) + ' (' + H.namaBulan(g.targetSejak.slice(0, 7)) + ')') : '') +
       (berjalan ? '<a class="baris-menu" href="#/tujuan/ubah?id=' + enc(g.id) + '"><span class="teks"><span class="judul primer">Ubah rencana</span></span>' + ikon('kanan', 20) + '</a>' : '') +
       '</div></section>';
     if (berjalan) {
+      var henti = BP.dompetPenghenti(g);
       html += '<div class="kartu-daftar"><div class="baris-menu"><span class="ikon-bulat">' + ikon('ulang', 20) + '</span>' +
         '<span class="teks"><label class="judul" for="sakelarOtomatis">Setor otomatis (Auto Catat)</label><span class="ket">' +
-          esc(g.otomatis && g.dariDompetId ? 'Tiap tanggal ' + g.hariSetor + ', pindah dari ' + BP.namaDompet(g.dariDompetId) : 'Nyalakan supaya diingatkan tiap tanggal ' + g.hariSetor) + '</span></span>' +
+          esc(henti ? 'Berhenti karena ' + henti.nama + (henti.dihapus ? ' dihapus' : ' diarsipkan') + '. Pilih dompet lain lewat Ubah rencana' + (henti.dihapus ? '.' : ', atau pulihkan dompetnya.')
+            : g.otomatis && g.dariDompetId ? 'Tiap tanggal ' + g.hariSetor + ', pindah dari ' + BP.namaDompet(g.dariDompetId) : 'Nyalakan supaya diingatkan tiap tanggal ' + g.hariSetor) + '</span></span>' +
         '<label class="sakelar"><input type="checkbox" role="switch" id="sakelarOtomatis"' + (g.otomatis ? ' checked' : '') + ' data-ganti="otomatis-tujuan"' + a + '><span></span></label></div></div>';
     }
     var akt = wOk ? BP.aktivitas({ dompetId: w.id }) : [];
-    var baris = akt.slice(0, 30).map(function (x) { return ui.barisAktivitas(x, { dompetId: w.id }); }).join('') + (wOk && w.saldoAwal ? barisSaldoAwal(w) : '');
-    html += '<section class="tumpuk-8"><h2 class="judul-kecil">Riwayat setoran</h2>' +
-      (baris ? '<div class="kartu-daftar">' + baris + '</div>' : '<div class="kartu kecil redup">' + (wOk ? 'Belum ada setoran.' : 'Pilih dompet penyimpanan lewat Ubah rencana supaya setorannya tercatat.') + '</div>') + '</section>' +
-      ui.kotakInfo('Uang tetap di rekeningmu. Setoran dicatat sebagai pindah dari dompet buku kas ke ' + (wOk ? esc(w.nama) : 'dompet tujuan') + ', jadi tidak perlu dicatat dua kali.');
+    var baris = akt.slice(0, 30).map(function (x) { return ui.barisAktivitas(x, { dompetId: w.id, tujuan: false }); }).join('') + (wOk && w.saldoAwal ? barisSaldoAwal(w) : '');
+    html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Riwayat setoran</h2></div>' +
+      (baris ? '<div class="kartu-daftar">' + baris + '</div>' : '<div class="kartu kecil redup">' + (wOk ? 'Belum ada setoran.' : berjalan ? 'Pilih dompet penyimpanan lewat Ubah rencana supaya setorannya tercatat.' : 'Tujuan ini tidak ditautkan ke dompet, jadi riwayat setorannya tidak ada.') + '</div>') + '</section>' +
+      (berjalan ? ui.kotakInfo('Uang tetap di rekeningmu. Setoran dicatat sebagai pindah dari dompet buku kas ke ' + (wOk ? esc(w.nama) : 'dompet tujuan') + ', jadi tidak perlu dicatat dua kali.') : '');
     if (berjalan && wOk && !w.arsip) html += '<a class="tombol tombol-primer tombol-penuh" href="#/pindah?tujuan=' + enc(g.id) + '">' + ikon('tambah', 20) + 'Setor sekarang</a>';
     html += '</div>';
     return {
@@ -1134,23 +1178,29 @@
   aksi['minta-tercapai'] = function (el) {
     var g = BP.cariTujuan(el.getAttribute('data-id'));
     if (!g || g.status !== 'berjalan') return;
-    var t = BP.terkumpulTujuan(g), w = BP.cariDompet(g.dompetId), wOk = w && !w.dihapus;
+    var t = BP.terkumpulTujuan(g), target = BP.targetKini(g), w = BP.cariDompet(g.dompetId), wOk = w && !w.dihapus;
     BP.isiLembar({
       judul: 'Tandai ' + g.nama + ' tercapai?',
-      isi: '<p class="redup">Terkumpul ' + rp(t) + ' dari ' + rp(g.target) + '.' + (t < g.target ? ' Kamu tetap bisa menandainya tercapai, misalnya kalau sisanya dibayar dengan cara lain.' : '') + '</p>' +
+      isi: '<p class="redup">Terkumpul ' + rp(t) + ' dari ' + rp(target) + '.' + (t < target ? ' Kamu tetap bisa menandainya tercapai, misalnya kalau sisanya dibayar dengan cara lain.' : '') + '</p>' +
         ui.kotakInfo('Saldo ' + (wOk ? esc(w.nama) : 'dompetnya') + ' tidak berubah' + (g.otomatis ? ' dan setoran otomatis berhenti' : '') + '. Saat uangnya dipakai, catat pengeluarannya dari dompet ini.') +
         '<div class="aksi-dua"><button type="button" class="tombol tombol-garis" data-aksi="tutup-lembar">Batal</button>' +
         '<button type="button" class="tombol tombol-primer" data-aksi="tandai-tercapai"' + atrId(g.id) + '>Tandai tercapai</button></div>'
     });
   };
 
+  // Mencatat jumlah terkumpul dan targetnya pada hari itu, jadi kenaikan harga sesudahnya tidak ikut dihitung.
+  function selesaikanTujuan(g, status) {
+    g.terkumpulSelesai = BP.terkumpulTujuan(g);
+    g.target = BP.targetKini(g);
+    g.targetSejak = g.selesai = BP.hariIni();
+    g.status = status;
+    g.otomatis = false;
+  }
+
   aksi['tandai-tercapai'] = function (el) {
     var g = BP.cariTujuan(el.getAttribute('data-id'));
     if (!g || g.status !== 'berjalan') { BP.tutupLapisan(); return; }
-    g.terkumpulSelesai = BP.terkumpulTujuan(g);
-    g.status = 'tercapai';
-    g.selesai = BP.hariIni();
-    g.otomatis = false;
+    selesaikanTujuan(g, 'tercapai');
     BP.simpan();
     BP.tutupLapisan(function () { BP.toast('Alhamdulillah, ' + g.nama + ' tercapai', 'centang'); BP.renderUlang(); });
   };
@@ -1176,10 +1226,7 @@
     if (!g || g.status !== 'berjalan') { BP.tutupLapisan(); return; }
     var pil = document.querySelector('#dialog input[name="nasibSaldo"]:checked');
     var w = BP.cariDompet(g.dompetId), s = w && !w.dihapus ? BP.saldoDompet()[w.id] : 0;
-    g.terkumpulSelesai = BP.terkumpulTujuan(g);
-    g.status = 'batal';
-    g.selesai = BP.hariIni();
-    g.otomatis = false;
+    selesaikanTujuan(g, 'batal');
     BP.simpan();
     if (pil && pil.value === 'pindahkan' && s > 0) {
       BP.toast('Tujuan ' + g.nama + ' dibatalkan. Sekarang pindahkan saldonya.');
@@ -1191,12 +1238,18 @@
 
   aksi['aktifkan-tujuan'] = function (el) {
     var g = BP.cariTujuan(el.getAttribute('data-id'));
-    if (!g) return;
+    if (!g || g.status === 'berjalan') return;
+    // Satu dompet hanya untuk satu keperluan. Bila dompetnya sudah dipakai yang lain, tujuan ini perlu dompet baru.
+    var pk = BP.pemakaianDompet(g.dompetId);
+    if (pk) g.dompetId = null;
     g.status = 'berjalan';
     g.selesai = null;
     g.terkumpulSelesai = null;
     BP.simpan();
-    BP.tutupLapisan(function () { BP.toast('Tujuan ' + g.nama + ' aktif lagi'); BP.renderUlang(); });
+    BP.tutupLapisan(function () {
+      BP.toast('Tujuan ' + g.nama + ' aktif lagi' + (pk ? '. Dompet lamanya sekarang dipakai untuk ' + (pk.jenis === 'tujuan' ? 'tujuan ' + pk.tujuan.nama : pk.jenis === 'pensiun' ? 'pensiun' : 'dana darurat') + ', jadi pilih dompet lain lewat Ubah rencana.' : ''));
+      BP.renderUlang();
+    });
   };
 
   aksi['minta-hapus-tujuan'] = function (el) {

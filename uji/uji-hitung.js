@@ -21,11 +21,25 @@ cek('parse angka kosong', H.parseAngka(''), 0);
 cek('parse angka nol di depan', H.parseAngka('000123'), 123);
 cek('parse angka huruf', H.parseAngka('12abc34'), 1234);
 cek('parse angka maksimal 12 digit', H.parseAngka('12345678901234'), 123456789012);
+cek('tempel nominal dengan sen gaya Indonesia', H.parseAngka('Rp50.000,00'), 50000);
+cek('tempel nominal dengan sen gaya Inggris', [H.parseAngka('50,000.00'), H.parseAngka('50000.00')], [50000, 50000]);
+cek('tempel nominal dengan koma dan strip', H.parseAngka('Rp 50.000,-'), 50000);
+cek('tempel nominal bersatuan', ['1,5 jt', '750rb', 'Rp 1.250 ribu', '2 juta'].map(H.parseAngka), [1500000, 750000, 1250000, 2000000]);
+cek('hapus satu angka dari 1.000 menjadi 100', H.parseAngka('1.00'), 100);
+cek('ketik satu angka lagi di 1.000', H.parseAngka('1.0005'), 10005);
 cek('parse desimal koma', H.parseDesimal('6,5'), 6.5);
 cek('parse desimal titik', H.parseDesimal('6.5'), 6.5);
 cek('format persen', H.formatPersen(0.56875), '57%');
 cek('format persen 1 desimal', H.formatPersen(0.4313, 1), '43,1%');
+cek('99,6% dari target tidak tampil 100%', H.formatPersenBatas(0.996), '99,6%');
+cek('99,99% dari target tidak tampil 100%', H.formatPersenBatas(0.9999), '99,9%');
+cek('tepat target tampil 100%', H.formatPersenBatas(1), '100%');
+cek('persen biasa tetap bulat', H.formatPersenBatas(0.568), '57%');
+cek('9,6% dengan batas 10% tidak tampil 10%', H.formatPersenBatas(0.096, 0.1), '9,6%');
+cek('30,2% dengan batas 30% tidak tampil 30%', H.formatPersenBatas(0.302, 0.3), '30,2%');
 cek('format ringkas', H.formatRingkas(316800000), 'Rp316,8 jt');
+cek('format ringkas naik satuan', [999, 999949, 999950, 999960000].map(H.formatRingkas), ['Rp999', 'Rp999,9 rb', 'Rp1 jt', 'Rp1 M']);
+cek('format ringkas negatif', H.formatRingkas(-2500000), '−Rp2,5 jt');
 
 // Tanggal
 cek('tanggal panjang', H.formatTanggal('2026-12-25', 'panjang'), 'Jumat, 25 Des 2026');
@@ -107,6 +121,16 @@ const rata = H.rataPengeluaranBulanan([
   { jenis: 'keluar', nominal: 999, tanggal: '2026-12-01' }
 ], '2026-12-04');
 cek('rata-rata pengeluaran bulan lengkap', rata.nilai, 4500000);
+const rataTengah = H.rataPengeluaranBulanan([
+  { jenis: 'keluar', nominal: 300000, tanggal: '2026-10-28' },
+  { jenis: 'keluar', nominal: 5000000, tanggal: '2026-11-10' }
+], '2026-12-04');
+cek('bulan pertama yang mulai dicatat di akhir bulan tidak ikut rata-rata', [rataTengah.nilai, rataTengah.bulan, !!rataTengah.perkiraan], [5000000, ['2026-11'], false]);
+const rataBaru = H.rataPengeluaranBulanan([
+  { jenis: 'keluar', nominal: 900000, tanggal: '2026-11-25' },
+  { jenis: 'keluar', nominal: 200000, tanggal: '2026-12-02' }
+], '2026-12-04');
+cek('belum ada bulan penuh: pakai angka terbesar sebagai perkiraan', [rataBaru.nilai, rataBaru.bulan, rataBaru.perkiraan], [900000, ['2026-11'], true]);
 
 // Zakat penghasilan (Kartu Logika D)
 cek('contoh 1: gaji 8 jt wajib, zakat 200 rb', [H.zakatPenghasilanBulan(8000000).wajib, H.zakatPenghasilanBulan(8000000).zakat], [true, 200000]);
@@ -116,6 +140,23 @@ cek('contoh 2: 6 jt x 12 belum wajib', H.zakatPenghasilanTahun(72000000, 0).waji
 const zt = H.zakatPenghasilanTahun(96000000, 0);
 cek('tahunan 96 jt wajib 2,4 jt', [zt.wajib, zt.zakatSetahun, zt.kekurangan], [true, 2400000, 2400000]);
 cek('tahunan dikurangi yang sudah dibayar', H.zakatPenghasilanTahun(96000000, 2400000).kekurangan, 0);
+
+cek('nisab bulanan memakai total sebulan, bukan satu pemasukan', H.alokasi(4000000, null, 8000000)[3].zakat, 100000);
+cek('satu pemasukan kecil di bulan kecil belum wajib', [H.alokasi(4000000)[3].zakat, H.alokasi(4000000)[3].wajibZakat], [0, false]);
+const posKecil = H.alokasi(10000000, { kebutuhan: 0.8, danaDarurat: 0.15, pensiun: 0.04, zakatInfak: 0.01 })[3];
+cek('pos zakat lebih kecil dari zakat wajib: kekurangan terlihat', [posKecil.zakatPenuh, posKecil.zakat, posKecil.kurangZakat, posKecil.infak], [250000, 100000, 150000, 0]);
+cek('29% dari 1.500.000 tidak kurang Rp1', H.bagianPersen(1500000, 0.29), 435000);
+
+// Nisab berganti: bulan yang lalu tetap memakai nisab waktu itu
+const Z = globalThis.BP_PARAMETER.zakat, zAsli = [Z.nisabBulanan, Z.nisabTahunan, Z.berlakuNisab, Z.nisabLama];
+Z.nisabLama = [{ berlaku: '2026-02-21', bulanan: 7640144, tahunan: 91681728 }];
+Z.nisabBulanan = 9000000; Z.nisabTahunan = 108000000; Z.berlakuNisab = '2027-02-15';
+cek('nisab sebelum berganti', H.zakatPenghasilanBulan(8000000, '2027-01').wajib, true);
+cek('nisab di bulan bergantinya SK', H.zakatPenghasilanBulan(8000000, '2027-02').wajib, false);
+cek('nisab tahunan memakai angka akhir tahun itu', [H.zakatPenghasilanTahun(100000000, 0, 2026).wajib, H.zakatPenghasilanTahun(100000000, 0, 2027).wajib], [true, false]);
+cek('nisab untuk tanggal sebelum catatan tertua', H.nisabPada('2025-05-01').bulanan, 7640144);
+cek('tanpa tanggal memakai nisab terbaru', H.nisabPada().bulanan, 9000000);
+Z.nisabBulanan = zAsli[0]; Z.nisabTahunan = zAsli[1]; Z.berlakuNisab = zAsli[2]; Z.nisabLama = zAsli[3];
 
 // Zakat simpanan dan haul
 const hs = H.statusHaul([{ tanggal: '2026-01-20', saldo: 100000000 }], '2026-12-25');
@@ -132,6 +173,17 @@ const hs3 = H.statusHaul([
   { tanggal: '2026-07-01', saldo: 95000000 }
 ], '2026-12-25');
 cek('haul dimulai ulang saat saldo turun', hs3.berjalan.mulai, '2026-07-01');
+const hs5 = H.statusHaul([
+  { tanggal: '2026-01-20', saldo: 100000000 },
+  { tanggal: '2027-01-09', saldo: 5000000 }
+], '2027-01-20');
+cek('haul berakhir saat saldo di bawah nisab: tidak ada zakat', [hs5.selesai.length, hs5.berjalan], [0, null]);
+const hs6 = H.statusHaul([
+  { tanggal: '2026-01-20', saldo: 100000000 },
+  { tanggal: '2026-05-01', saldo: 1000000 },
+  { tanggal: '2026-05-01', saldo: 100000000 }
+], '2026-12-25');
+cek('salah ketik yang dibetulkan di hari yang sama tidak mengulang haul', hs6.berjalan.mulai, '2026-01-20');
 const hs4 = H.statusHaul([{ tanggal: '2026-11-01', saldo: 25000000 }], '2026-12-04');
 cek('belum mencapai nisab', [hs4.mencapaiNisab, hs4.berjalan], [false, null]);
 
@@ -144,6 +196,12 @@ cek('pengingat 6 Mar 2027', jf.pengingat, '2027-03-06');
 cek('belum masa pengingat pada 4 Des', jf.dalamMasaPengingat, false);
 cek('masa pengingat pada 1 Mar 2027', H.jadwalFitrah('2027-03-01').dalamMasaPengingat, true);
 cek('setelah Idulfitri pindah ke tahun berikutnya', H.jadwalFitrah('2027-03-20').tahunHijriah, 1449);
+cek('2 Syawal masih zakat fitrah tahun ini', [H.jadwalFitrah('2027-03-10').tahunHijriah, H.jadwalFitrah('2027-03-10').idulfitri], [1448, '2027-03-09']);
+cek('7 Syawal masih tahun ini, 8 Syawal sudah tahun berikutnya', [H.jadwalFitrah('2027-03-15').tahunHijriah, H.jadwalFitrah('2027-03-16').tahunHijriah], [1448, 1449]);
+cek('masih diingatkan sehari sesudah 1 Syawal', [H.jadwalFitrah('2027-03-10').dalamMasaPengingat, H.jadwalFitrah('2027-03-11').dalamMasaPengingat], [true, false]);
+const paramIdul = Z.idulfitri; Z.idulfitri = {};
+cek('tanpa tanggal di parameter, 1 Syawal tetap ketemu dari kalender', [H.jadwalFitrah('2027-03-12').idulfitri, H.jadwalFitrah('2026-12-04').idulfitri], ['2027-03-09', '2027-03-09']);
+Z.idulfitri = paramIdul;
 
 // Simulasi pensiun
 const sp = H.simulasiPensiun({ setoran: 800000, usia: 22, usiaPensiun: 55, imbalPersen: 0, target: 500000000 });

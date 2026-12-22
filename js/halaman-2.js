@@ -72,7 +72,7 @@
     if (!saran.length) saran.push('Ketiga pos dalam batas sehat. Sisa <strong>' + rp(ak.sisa) + '</strong> bisa diarahkan ke dana darurat dan pensiun.');
 
     var kartuAtas = '<div class="kartu tumpuk-8"><span class="label redup">Pendapatan ' + H.namaBulan(bulan) + '</span>' +
-      '<strong class="besar angka">' + rp(ak.pendapatan) + '</strong>' +
+      ui.besar(rp(ak.pendapatan)) +
       '<div class="baris" style="gap:8px;flex-wrap:wrap">' +
         (ak.jumlahMasalah ? ui.pil(ak.jumlahMasalah + ' pos perlu perhatian', 'merah') : ui.pil('Arus kas sehat')) +
         (ak.defisit ? ui.pil('Defisit ' + rp(-ak.sisa), 'merah') : ui.pil('Sisa ' + rp(ak.sisa), 'netral')) +
@@ -91,21 +91,28 @@
 
   /* ----- C-02 · Usulan alokasi ----- */
 
-  function totalPos(daftarAlokasi) {
-    var jumlah = {}, total = 0;
+  var TEKS_POS = PAR.alokasi.pos.length + ' pos';
+
+  // Pembagian satu pemasukan. Nisab dilihat dari seluruh penghasilan bulan itu, sama dengan halaman Zakat.
+  function bagiPemasukan(nominal, persen, bulan) {
+    return H.alokasi(nominal, persen, BP.penghasilanBulan(bulan), bulan);
+  }
+
+  function totalPos(daftarAlokasi, bulan) {
+    var UKURAN = ['nominal', 'zakat', 'zakatPenuh', 'kurangZakat', 'infak'], total = 0;
+    var pos = PAR.alokasi.pos.map(function (p) {
+      var x = { kunci: p.kunci, label: p.label, warna: p.warna, ket: p.ket, wajibZakat: false };
+      UKURAN.forEach(function (u) { x[u] = 0; });
+      return x;
+    });
     daftarAlokasi.forEach(function (a) {
-      H.alokasi(a.pendapatan, a.persen).forEach(function (p) {
-        if (!jumlah[p.kunci]) jumlah[p.kunci] = { nominal: 0, zakat: 0, infak: 0 };
-        jumlah[p.kunci].nominal += p.nominal;
-        jumlah[p.kunci].zakat += p.zakat || 0;
-        jumlah[p.kunci].infak += p.infak || 0;
+      bagiPemasukan(a.pendapatan, a.persen, bulan).forEach(function (p, i) {
+        UKURAN.forEach(function (u) { pos[i][u] += p[u] || 0; });
+        if (p.wajibZakat) pos[i].wajibZakat = true;
       });
       total += a.pendapatan;
     });
-    var pos = PAR.alokasi.pos.map(function (p) {
-      var j = jumlah[p.kunci] || { nominal: 0, zakat: 0, infak: 0 };
-      return { kunci: p.kunci, label: p.label, warna: p.warna, ket: p.ket, nominal: j.nominal, persen: total ? j.nominal / total : 0, zakat: j.zakat, infak: j.infak };
-    });
+    pos.forEach(function (x) { x.persen = total ? x.nominal / total : 0; });
     return { pos: pos, total: total };
   }
 
@@ -115,22 +122,24 @@
     // Robo budgeting hanya membagi pemasukan di dompet buku kas.
     var masuk = BP.trxBukuKas().filter(function (t) { return t.jenis === 'masuk' && t.tanggal >= batas; }).sort(BP.urutTrx);
     var html = '';
-    function alokasiBulan(b) { return dt.alokasi.filter(function (a) { var t = BP.cariTrx(a.trxId); return t && t.tanggal.slice(0, 7) === b; }); }
+    // Bulan pemasukan yang dibagi. Kosong bila pemasukannya sekarang di dompet luar buku kas.
+    function bulanAlokasi(a) { var t = BP.cariTrx(a.trxId); return t && t.jenis === 'masuk' && BP.diBukuKas(t) ? t.tanggal.slice(0, 7) : ''; }
+    function alokasiBulan(b) { return dt.alokasi.filter(function (a) { return bulanAlokasi(a) === b; }); }
     var bulanTampil = bIni, bulanIni = alokasiBulan(bIni);
     if (!bulanIni.length) {
       // Bulan ini belum ada pemasukan yang dibagi: tampilkan pembagian bulan terakhir yang ada.
-      var terakhir = dt.alokasi.map(function (a) { var t = BP.cariTrx(a.trxId); return t ? t.tanggal.slice(0, 7) : ''; }).filter(Boolean).sort().pop();
+      var terakhir = dt.alokasi.map(bulanAlokasi).filter(Boolean).sort().pop();
       if (terakhir) { bulanTampil = terakhir; bulanIni = alokasiBulan(terakhir); }
     }
     if (bulanIni.length) {
-      var tp = totalPos(bulanIni);
+      var tp = totalPos(bulanIni, bulanTampil);
       html += '<div class="dua-kolom"><div class="kartu tumpuk-16"><div class="tumpuk-4"><h2>Pembagian ' + H.namaBulan(bulanTampil) + '</h2><span class="kecil redup">' +
         (bulanTampil === bIni ? 'Dari ' + bulanIni.length + ' pemasukan yang sudah disetujui' : 'Pembagian terakhir. Bulan ini belum ada pemasukan yang dibagi.') + '</span></div>' +
         ui.donat(tp.pos, tp.total, 'disetujui') + '</div><div class="kartu">' + ui.legendaAlokasi(tp.pos) + '</div></div>';
     }
     html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Pemasukan 3 bulan terakhir</h2></div>';
     if (!masuk.length) {
-      html += '<div class="kartu">' + ui.kosong('budget', 'Belum ada pemasukan', 'Catat pemasukan untuk mendapatkan usulan pembagian ke 4 pos.', '<a class="tombol tombol-primer" href="#/catat?jenis=masuk">Catat pemasukan</a>') + '</div>';
+      html += '<div class="kartu">' + ui.kosong('budget', 'Belum ada pemasukan', 'Catat pemasukan untuk mendapatkan usulan pembagian ke ' + TEKS_POS + '.', '<a class="tombol tombol-primer" href="#/catat?jenis=masuk">Catat pemasukan</a>') + '</div>';
     } else {
       html += '<div class="kartu-daftar">' + masuk.map(function (t) {
         var al = BP.alokasiUntuk(t.id);
@@ -141,58 +150,73 @@
         });
       }).join('') + '</div>';
     }
-    html += '</section>' + ui.kotakInfo('Setiap pemasukan dibagi ke 4 pos: ' + PAR.alokasi.pos.map(function (p) { return p.label.toLowerCase() + ' ' + H.formatPersen(p.persen); }).join(', ') + '. Kebutuhan sudah termasuk cicilan. Persentase bisa diubah per pemasukan.', '', 'budget');
+    html += '</section>' + ui.kotakInfo('Setiap pemasukan dibagi ke ' + TEKS_POS + ': ' + PAR.alokasi.pos.map(function (p) { return p.label.toLowerCase() + ' ' + H.formatPersen(p.persen); }).join(', ') + '. Kebutuhan sudah termasuk cicilan. Persentase bisa diubah per pemasukan.', '', 'budget');
     return html;
   }
 
   function langkahLanjut(t, pos) {
-    var bulan = t.tanggal.slice(0, 7);
-    var z = H.zakatPenghasilanBulan(BP.penghasilanBulan(bulan));
+    var bulan = t.tanggal.slice(0, 7), z = BP.zakatBulan(bulan);
+    var nDD = pos[1].nominal, nP = pos[2].nominal;
     // Dana darurat dan pensiun yang ditautkan ke dompet: langsung catat pindah dari dompet pemasukan ini.
     var dt = d(), dari = BP.dompetBisaDipakai(t.dompetId) ? '&dari=' + encodeURIComponent(t.dompetId) : '';
     var wDD = BP.dompetBisaDipakai(dt.danaDarurat.dompetId) ? dt.danaDarurat.dompetId : null;
     var wP = BP.dompetBisaDipakai(dt.pensiun.dompetId) ? dt.pensiun.dompetId : null;
-    var item = [
-      wDD ? ui.barisMenu({ href: '#/pindah?ke=' + encodeURIComponent(wDD) + dari + '&nominal=' + pos[1].nominal, ikon: 'perisai', judul: 'Sisihkan ke dana darurat', ket: esc(rp(pos[1].nominal) + ' ke ' + BP.namaDompet(wDD)) })
-        : ui.barisMenu({ href: '#/dana-darurat/setoran?jenis=setor&nominal=' + pos[1].nominal, ikon: 'perisai', judul: 'Catat setoran dana darurat', ket: rp(pos[1].nominal) + ' ke tabungan dana darurat' }),
-      wP ? ui.barisMenu({ href: '#/pindah?ke=' + encodeURIComponent(wP) + dari + '&nominal=' + pos[2].nominal, ikon: 'celengan', judul: 'Sisihkan untuk pensiun', ket: esc(rp(pos[2].nominal) + ' ke ' + BP.namaDompet(wP)) })
-        : ui.barisMenu({ href: '#/pensiun?setoran=' + pos[2].nominal, ikon: 'celengan', judul: 'Simulasikan setoran pensiun', ket: rp(pos[2].nominal) + ' per bulan sampai usia pensiun' })
-    ];
-    if (z.wajib) {
-      var bayar = BP.zakatDibayar('penghasilan', bulan);
-      item.splice(1, 0, ui.barisMenu({ href: '#/zakat?tab=penghasilan&bulan=' + bulan, ikon: 'zakat', warna: 'emas', judul: bayar ? 'Zakat penghasilan sudah dicatat' : 'Tunaikan zakat penghasilan', ket: rp(z.zakat) + ' untuk ' + H.namaBulan(bulan) }));
+    // Pos yang jatahnya Rp0 tidak punya langkah lanjutan.
+    var item = [];
+    if (nDD > 0) {
+      item.push(wDD ? ui.barisMenu({ href: '#/pindah?ke=' + encodeURIComponent(wDD) + dari + '&nominal=' + nDD, ikon: 'perisai', judul: 'Sisihkan ke dana darurat', ket: esc(rp(nDD) + ' ke ' + BP.namaDompet(wDD)) })
+        : ui.barisMenu({ href: '#/dana-darurat/setoran?jenis=setor&nominal=' + nDD, ikon: 'perisai', judul: 'Catat setoran dana darurat', ket: rp(nDD) + ' ke tabungan dana darurat' }));
     }
-    return '<section class="tumpuk-8"><h2 class="judul-kecil">Langkah berikutnya</h2><div class="kartu-daftar">' + item.join('') + '</div></section>';
+    if (z.wajib) {
+      item.push(ui.barisMenu({
+        href: '#/zakat?tab=penghasilan&bulan=' + bulan, ikon: 'zakat', warna: 'emas',
+        judul: z.lunas ? 'Zakat penghasilan sudah dibayar' : z.kurang < z.zakat ? 'Bayar kekurangan zakat penghasilan' : 'Tunaikan zakat penghasilan',
+        ket: rp(z.lunas ? z.zakat : z.kurang) + ' untuk ' + H.namaBulan(bulan)
+      }));
+    }
+    if (nP > 0) {
+      item.push(wP ? ui.barisMenu({ href: '#/pindah?ke=' + encodeURIComponent(wP) + dari + '&nominal=' + nP, ikon: 'celengan', judul: 'Sisihkan untuk pensiun', ket: esc(rp(nP) + ' ke ' + BP.namaDompet(wP)) })
+        : ui.barisMenu({ href: '#/pensiun?setoran=' + nP, ikon: 'celengan', judul: 'Simulasikan setoran pensiun', ket: rp(nP) + ' per bulan sampai usia pensiun' }));
+    }
+    return item.length ? '<section class="tumpuk-8"><div class="judul-bagian"><h2>Langkah berikutnya</h2></div><div class="kartu-daftar">' + item.join('') + '</div></section>' : '';
+  }
+
+  // Penjelasan zakat di usulan alokasi: belum wajib, sudah tertutup pos Zakat & infak, atau posnya kurang.
+  function kotakZakatPos(zp, bulan) {
+    var total = BP.penghasilanBulan(bulan), nisab = rp(H.nisabPada(bulan).bulanan);
+    if (!zp.wajibZakat) {
+      return ui.kotakInfo('Penghasilan ' + H.namaBulan(bulan) + ' (' + rp(total) + ') di bawah nisab ' + nisab + ' per bulan, jadi pos Zakat & infak dipakai untuk infak dan sedekah.', 'emas', 'zakat');
+    }
+    var awal = 'Penghasilan ' + H.namaBulan(bulan) + ' (' + rp(total) + ') mencapai nisab ' + nisab + '. Zakat penghasilan ' + BP.teksTarifZakat() + ' dari pemasukan ini ' + rp(zp.zakatPenuh);
+    if (zp.kurangZakat > 0) {
+      return ui.kotakInfo(awal + ', tetapi pos Zakat & infak hanya ' + rp(zp.nominal) + '. Naikkan pos ini ke minimal ' + H.formatPersen(Math.ceil(PAR.zakat.tarif * 100) / 100) + ', atau ambil kekurangan ' + rp(zp.kurangZakat) + ' dari pos lain.', 'peringatan');
+    }
+    return ui.kotakInfo(awal + ' dan sudah termasuk di pos Zakat & infak.', 'emas', 'zakat');
   }
 
   hal['alokasi/usulan'] = function (q) {
     var t = BP.cariTrx(q.trx);
     if (!t || t.jenis !== 'masuk') return ui.tidakDitemukan('Pemasukan tidak ditemukan', 'Pilih pemasukan dari daftar alokasi.', '#/budget?tab=alokasi', 'Lihat daftar pemasukan', 'budget m-alokasi');
     var al = BP.alokasiUntuk(t.id);
-    var pos = H.alokasi(t.nominal, al ? al.persen : bawaanPersen());
-    var zp = pos[3];
-    var infoZakat = zp.zakat > 0
-      ? 'Pemasukan ini mencapai nisab ' + rp(PAR.zakat.nisabBulanan) + ', jadi zakat penghasilan 2,5% (' + rp(zp.zakat) + ') sudah termasuk di pos Zakat & infak.'
-      : 'Pemasukan ini di bawah nisab ' + rp(PAR.zakat.nisabBulanan) + ' per bulan, jadi pos Zakat & infak dipakai untuk infak dan sedekah.';
+    var pos = bagiPemasukan(t.nominal, al ? al.persen : bawaanPersen(), t.tanggal.slice(0, 7));
     var luar = !BP.diBukuKas(t);
-    var tombol = luar && !al ? ui.kotakInfo('Pemasukan ini masuk ke ' + esc(BP.namaDompet(t.dompetId)) + ', dompet di luar buku kas, jadi tidak dibagi ke 4 pos.', 'peringatan')
+    var tombol = luar && !al ? ui.kotakInfo('Pemasukan ini masuk ke ' + esc(BP.namaDompet(t.dompetId)) + ', dompet di luar buku kas, jadi tidak dibagi ke ' + TEKS_POS + '.', 'peringatan')
       : al
       ? '<a class="tombol tombol-garis tombol-penuh" href="#/alokasi/ubah?trx=' + encodeURIComponent(t.id) + '">Ubah persentase</a>'
       : '<button type="button" class="tombol tombol-primer tombol-penuh" data-aksi="setujui-alokasi" data-trx="' + esc(t.id) + '">' + ikon('centang', 20) + 'Setujui pembagian</button>' +
         '<a class="tombol tombol-garis tombol-penuh" href="#/alokasi/ubah?trx=' + encodeURIComponent(t.id) + '">Ubah persentase</a>' +
         '<a class="tombol tombol-lembut tombol-penuh" href="#/beranda" data-aksi="kembali">Nanti saja</a>';
     var html = '<div class="dua-kolom"><div class="tumpuk-16">' +
-      '<div class="kartu tumpuk-16"><div class="baris-antara" style="align-items:flex-start"><div class="tumpuk-4"><span class="label redup">Pendapatan</span><strong class="besar angka">' + rp(t.nominal) + '</strong>' +
+      '<div class="kartu tumpuk-16"><div class="tumpuk-4"><div class="baris-antara"><span class="label redup">Pendapatan</span>' +
+        (al ? ui.pil('Disetujui ' + H.formatTanggal(al.disetujui, 'pendek')) : ui.pil('Usulan', 'emas')) + '</div>' + ui.besar(rp(t.nominal)) +
         '<span class="kecil redup">' + esc(t.catatan || t.kategori) + ' · ' + H.formatTanggal(t.tanggal, 'sedang') + '</span></div>' +
-        (al ? ui.pil('Disetujui ' + H.formatTanggal(al.disetujui, 'pendek')) : ui.pil('Usulan', 'emas')) + '</div>' +
-        ui.donat(pos, t.nominal, '4 pos') + '</div>' +
+        ui.donat(pos, t.nominal, TEKS_POS) + '</div>' +
       '<div class="kartu">' + ui.legendaAlokasi(pos) + '</div>' +
       '</div><div class="tumpuk-16">' +
-        ui.kotakInfo(infoZakat, 'emas', 'zakat') +
+        kotakZakatPos(pos[3], t.tanggal.slice(0, 7)) +
         '<div class="tumpuk">' + tombol + '</div>' +
         (al ? langkahLanjut(t, pos) : '') +
-        ui.kotakInfo('Pembagian ini usulan. Uangnya tetap di rekeningmu; Budget+ tidak memindahkan dana.') +
-        ui.disclaimer() +
+        ui.disclaimer('Uangnya tetap di rekeningmu; Budget+ tidak memindahkan dana.') +
       '</div></div>';
     return { judul: 'Usulan alokasi', kembali: '#/budget?tab=alokasi', nav: 'budget m-alokasi', html: html };
   };
@@ -215,14 +239,14 @@
       PAR.alokasi.pos.map(function (p) {
         var v = Math.round(persen[p.kunci] * 100);
         return '<div class="kartu baris"><span class="titik-warna w-' + p.warna + '" style="margin-top:0"></span>' +
-          '<div class="isi-penuh tumpuk-4"><label for="p-' + p.kunci + '" class="tebal">' + p.label + '</label><span class="kecil redup angka" id="n-' + p.kunci + '">' + rp(Math.floor(t.nominal * v / 100)) + '</span></div>' +
+          '<div class="isi-penuh tumpuk-4"><label for="p-' + p.kunci + '" class="tebal">' + p.label + '</label><span class="kecil redup angka" id="n-' + p.kunci + '">' + rp(H.bagianPersen(t.nominal, v / 100)) + '</span></div>' +
           '<span class="isian-akhiran" style="width:96px"><input class="isian angka" id="p-' + p.kunci + '" name="' + p.kunci + '" inputmode="numeric" maxlength="3" autocomplete="off" value="' + v + '" data-ubah="persen-alokasi" style="padding-right:36px;text-align:right"><b>%</b></span></div>';
       }).join('') +
       '<div class="kartu baris-antara" id="totalPersen" aria-live="polite"></div>' +
       ui.kotakInfo('Kebutuhan sudah termasuk cicilan. Pedoman OJK: biaya hidup sekitar 40% dan cicilan maksimal 30% dari pendapatan.') +
       '<p class="galat" role="alert"></p>' +
       '<button class="tombol tombol-primer tombol-penuh" type="submit">Simpan dan setujui</button>' +
-      '<button class="tombol tombol-garis tombol-penuh" type="button" data-aksi="alokasi-bawaan">Kembalikan ke 70/15/10/5</button></form>';
+      '<button class="tombol tombol-garis tombol-penuh" type="button" data-aksi="alokasi-bawaan">Kembalikan ke ' + PAR.alokasi.pos.map(function (p) { return Math.round(p.persen * 100); }).join('/') + '</button></form>';
     return {
       judul: 'Ubah persentase', kembali: '#/alokasi/usulan?trx=' + encodeURIComponent(t.id), nav: 'budget m-alokasi', html: html,
       setelah: function (main) { hitungPersen(main.querySelector('form')); }
@@ -231,13 +255,19 @@
 
   function hitungPersen(f) {
     if (!f) return 0;
-    var t = BP.cariTrx(f.elements.trx.value), total = 0;
+    var t = BP.cariTrx(f.elements.trx.value), total = 0, persen = {};
     PAR.alokasi.pos.forEach(function (p) {
       var v = Number(f.elements[p.kunci].value) || 0;
       total += v;
-      var n = document.getElementById('n-' + p.kunci);
-      if (n && t) n.textContent = rp(Math.floor(t.nominal * v / 100));
+      persen[p.kunci] = v / 100;
     });
+    // Saat totalnya 100%, sisa pembulatan masuk ke Kebutuhan seperti pada pembagian yang disimpan.
+    if (t) {
+      H.alokasi(t.nominal, persen).forEach(function (p) {
+        var n = document.getElementById('n-' + p.kunci);
+        if (n) n.textContent = rp(p.nominal);
+      });
+    }
     var el = document.getElementById('totalPersen');
     if (el) {
       el.innerHTML = '<span class="tebal">Total</span><strong class="angka ' + (total === 100 ? 'primer' : 'merah') + '">' + total + '%' + (total === 100 ? '' : total < 100 ? ' (kurang ' + (100 - total) + '%)' : ' (lebih ' + (total - 100) + '%)') + '</strong>';
@@ -282,16 +312,18 @@
     var kurang = Math.max(0, tg.awal - s.terkumpul);
     kiri += '<div class="kartu tumpuk">' +
       '<div class="baris-antara"><span class="label redup">Terkumpul</span>' + ui.pil(tg.label, 'netral') + '</div>' +
-      '<strong class="besar angka">' + rp(s.terkumpul) + '</strong>';
+      ui.besar(rp(s.terkumpul));
     if (s.basis > 0) {
       kiri += ui.progres(s.progresAwal, '', 'Progres menuju target awal') +
-        '<div class="baris-antara kecil"><span>' + H.formatPersen(Math.min(s.progresAwal, 9.99)) + ' dari target awal (' + tg.kelipatanAwal + '×)</span><span class="angka">' + rp(tg.awal) + '</span></div>' +
+        '<div class="baris-antara kecil"><span>' + H.formatPersenBatas(Math.min(s.progresAwal, 9.99)) + ' dari target awal (' + tg.kelipatanAwal + '×)</span><span class="angka">' + rp(tg.awal) + '</span></div>' +
         (tg.penuh ? '<div class="baris-antara kecil"><span class="redup">Target penuh (' + tg.kelipatanPenuh + '×)</span><span class="angka">' + rp(tg.penuh) + '</span></div>' : '<p class="kecil redup">Pekerja lepas: minimal 6× pengeluaran bulanan, lebih banyak lebih aman.</p>') +
         '<p class="kecil">' + (kurang > 0 ? 'Kurang <strong>' + rp(kurang) + '</strong> lagi untuk target awal.' : tg.penuh && s.terkumpul < tg.penuh ? 'Target awal tercapai. Lanjutkan ke target penuh.' : 'Target tercapai. Pertahankan dan isi kembali bila terpakai.') + '</p>';
     } else {
       kiri += ui.kotakInfo('Target belum bisa dihitung karena belum ada data pengeluaran. Catat pengeluaranmu, atau isi perkiraan pengeluaran bulanan di bawah.');
     }
     var w = s.dompet, lama = H.totalDanaDarurat(dt.danaDarurat.setoran);
+    // Catatan lama yang uangnya sudah masuk saldo sebuah dompet.
+    var terserap = dt.danaDarurat.setoran.filter(function (x) { return x.dompetId; });
     if (w) {
       kiri += '<a class="baris-dompet dalam' + (w.bukuKas ? '' : ' luar') + '" href="#/dompet/detail?id=' + encodeURIComponent(w.id) + '">' + ui.ikonDompet(w) +
           '<span class="teks"><span class="nama">Disimpan di ' + esc(w.nama) + '</span><span class="ket">Saldo dompet ini menjadi dana darurat terkumpul</span></span>' + ikon('kanan', 18) + '</a>' +
@@ -313,39 +345,40 @@
         '</form>';
     }
 
-    var akhir = dt.alokasi.slice().sort(function (a, b) { return a.disetujui < b.disetujui ? 1 : -1; })[0];
-    if (akhir && s.basis > 0) {
-      var perBulan = Math.floor(akhir.pendapatan * akhir.persen.danaDarurat);
-      var bulanLagi = perBulan > 0 && kurang > 0 ? Math.ceil(kurang / perBulan) : 0;
-      if (perBulan > 0) kiri += ui.kotakInfo('Usulan alokasi menyisihkan ' + H.formatPersen(akhir.persen.danaDarurat) + ' pendapatan, yaitu ' + rp(perBulan) + ' per bulan.' + (bulanLagi ? ' Dengan setoran ini, target awal tercapai sekitar ' + bulanLagi + ' bulan lagi.' : ''), '', 'budget');
+    // Sama dengan kartu Dana darurat di halaman Tujuan: jatah pos ini dari rata-rata pemasukan sebulan.
+    var rdd = BP.rencanaDanaDarurat();
+    if (s.basis > 0 && rdd.jatah > 0) {
+      kiri += ui.kotakInfo('Usulan alokasi menyisihkan ' + H.formatPersen(rdd.persen) + ' dari rata-rata pemasukanmu, yaitu sekitar ' + rp(rdd.jatah) + ' per bulan.' +
+        (kurang > 0 && rdd.rencana.n ? ' Dengan setoran ini, target awal tercapai sekitar ' + H.namaBulan(rdd.rencana.bulanSelesai) + '.' : ''), '', 'budget');
     }
 
     var dasar = s.manual ? 'Angka yang kamu isi sendiri.'
-      : s.rata.perkiraan ? (s.rata.nilai > 0 ? 'Perkiraan dari pengeluaran bulan berjalan.' : 'Belum ada pengeluaran tercatat.')
+      : s.rata.perkiraan ? (s.rata.nilai > 0 ? 'Perkiraan dari pengeluaran ' + H.namaBulan(s.rata.bulan[0]) + ', karena belum ada bulan yang tercatat penuh.' : 'Belum ada pengeluaran tercatat.')
       : 'Rata-rata ' + s.rata.bulan.length + ' bulan terakhir (' + s.rata.bulan.map(function (b) { return H.namaBulanSaja(b); }).join(', ') + ').';
     kanan += '<form class="kartu tumpuk" data-form="dd-basis" novalidate><div class="tumpuk-4"><h2>Dasar hitung target</h2>' +
       '<p class="kecil redup">Pengeluaran bulanan <strong class="angka">' + rp(s.basis) + '</strong>. ' + dasar + '</p>' +
       '<p class="kecil redup">Status: ' + esc(tg.label) + ', target ' + esc(tg.teks) + ' (anjuran OJK). <a href="#/profil">Ubah status</a>.</p></div>' +
       ui.isianUang({ label: 'Pakai angka sendiri (opsional)', nama: 'basis', nilai: s.manual || 0, placeholder: H.formatAngka(s.rata.nilai || 0) }) +
       '<p class="galat" role="alert"></p>' +
-      '<div class="aksi-dua"><button class="tombol tombol-lembut" type="submit">Pakai angka ini</button>' +
-      (s.manual ? '<button class="tombol tombol-garis" type="button" data-aksi="dd-otomatis">Pakai rata-rata</button>' : '<span></span>') + '</div></form>';
+      (s.manual ? '<div class="aksi-dua"><button class="tombol tombol-lembut" type="submit">Pakai angka ini</button><button class="tombol tombol-garis" type="button" data-aksi="dd-otomatis">Pakai rata-rata</button></div>'
+        : '<button class="tombol tombol-lembut tombol-penuh" type="submit">Pakai angka ini</button>') + '</form>';
 
     if (w) {
       var akt = BP.aktivitas({ dompetId: w.id }).slice(0, 8);
-      kanan += '<section class="tumpuk-8"><div class="judul-bagian"><h2 class="judul-kecil">Riwayat ' + esc(w.nama) + '</h2><a class="tautan kecil" href="#/riwayat?dompet=' + encodeURIComponent(w.id) + '">Lihat semua</a></div>' +
+      kanan += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Riwayat ' + esc(w.nama) + '</h2><a class="tautan kecil" href="#/riwayat?dompet=' + encodeURIComponent(w.id) + '">Lihat semua</a></div>' +
         (akt.length ? '<div class="kartu-daftar">' + akt.map(function (x) { return ui.barisAktivitas(x, { dompetId: w.id }); }).join('') + '</div>'
           : '<div class="kartu">' + ui.kosong('perisai', 'Belum ada setoran', 'Pakai tombol Setor setiap kali kamu memindahkan uang ke dompet ini.') + '</div>') + '</section>';
-      if (lama > 0) kanan += '<p class="kecil redup">Catatan setoran sebelum memakai dompet (' + rp(lama) + ') tetap tersimpan, tetapi tidak dihitung lagi.</p>';
+      if (dt.danaDarurat.setoran.length) kanan += '<p class="kecil redup">' + dt.danaDarurat.setoran.length + ' catatan setoran sebelum memakai dompet tetap tersimpan, tetapi tidak dihitung lagi.</p>';
     }
-    var riwayat = w ? [] : dt.danaDarurat.setoran.slice().sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : 0; });
-    if (!w) kanan += '<section class="tumpuk-8"><h2 class="judul-kecil">Riwayat setoran</h2>' + (riwayat.length ? '<div class="kartu-daftar">' + riwayat.map(function (x) {
+    var riwayat = w ? [] : dt.danaDarurat.setoran.filter(function (x) { return !x.dompetId; }).sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : 0; });
+    if (!w) kanan += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Riwayat setoran</h2></div>' + (riwayat.length ? '<div class="kartu-daftar">' + riwayat.map(function (x) {
       var tarik = x.jenis === 'tarik';
       return '<div class="baris-teman"><span class="ikon-bulat ' + (tarik ? 'merah' : '') + '">' + ikon(tarik ? 'kurang' : 'tambah', 18) + '</span>' +
         '<div class="teks"><strong>' + (tarik ? 'Tarik' : 'Setor') + (x.catatan ? ' · ' + esc(x.catatan) : '') + '</strong><span class="ket">' + H.formatTanggal(x.tanggal, 'sedang') + '</span></div>' +
         '<strong class="angka nominal ' + (tarik ? 'keluar' : 'masuk') + '">' + (tarik ? '−' : '+') + rp(x.nominal) + '</strong>' +
         '<button type="button" class="tombol-ikon" data-aksi="hapus-dd" data-id="' + esc(x.id) + '" aria-label="Hapus catatan ' + (tarik ? 'penarikan' : 'setoran') + ' ' + rp(x.nominal) + '">' + ikon('sampah', 18) + '</button></div>';
-    }).join('') + '</div>' : '<div class="kartu">' + ui.kosong('perisai', 'Belum ada setoran', 'Catat setiap setoran supaya progresnya terlihat.') + '</div>') + '</section>';
+    }).join('') + '</div>' : '<div class="kartu">' + ui.kosong('perisai', 'Belum ada setoran', 'Catat setiap setoran supaya progresnya terlihat.') + '</div>') +
+      (terserap.length ? '<p class="kecil redup">' + terserap.length + ' catatan setoran lama sudah menjadi saldo ' + esc(BP.namaDompet(terserap[0].dompetId)) + ', jadi tidak dihitung lagi di sini.</p>' : '') + '</section>';
     kanan += '<p class="kecil redup">' + esc(PAR.danaDarurat.sumber) + ' Simpan dana darurat terpisah dari rekening harian, misalnya di tabungan syariah.</p>';
 
     return '<div class="dua-kolom"><div class="tumpuk-16">' + kiri + '</div><div class="tumpuk-16">' + kanan + '</div></div>';
@@ -362,9 +395,10 @@
   };
 
   aksi['dd-lepas'] = function () {
+    var dd = d().danaDarurat, sisa = Math.max(0, H.totalDanaDarurat(dd.setoran));
     BP.tanya({
       judul: 'Lepas tautan dompet?',
-      isi: 'Dana darurat kembali memakai catatan setor dan tarik di halaman ini. Saldo dan riwayat dompetnya tidak berubah.',
+      isi: 'Dana darurat kembali memakai catatan setor dan tarik di halaman ini, yang sekarang berjumlah ' + rp(sisa) + '. Saldo dan riwayat ' + esc(BP.namaDompet(dd.dompetId)) + ' tidak berubah.',
       ya: 'Lepas tautan'
     }).then(function (ok) {
       if (!ok) return;
@@ -395,6 +429,10 @@
     var id = el.getAttribute('data-id');
     var x = d().danaDarurat.setoran.filter(function (s) { return s.id === id; })[0];
     if (!x) return;
+    if (H.totalDanaDarurat(d().danaDarurat.setoran.filter(function (s) { return s.id !== id; })) < 0) {
+      BP.toast('Setoran ini sudah dipakai untuk penarikan. Hapus catatan penarikannya dulu.');
+      return;
+    }
     BP.tanya({ judul: 'Hapus catatan ini?', isi: (x.jenis === 'tarik' ? 'Penarikan ' : 'Setoran ') + rp(x.nominal) + ', ' + H.formatTanggal(x.tanggal, 'sedang') + '.', ya: 'Hapus', bahaya: true }).then(function (ok) {
       if (!ok) return;
       d().danaDarurat.setoran = d().danaDarurat.setoran.filter(function (s) { return s.id !== id; });
@@ -404,6 +442,7 @@
     });
   };
 
+  var drafDD = null; // tanggal dan catatan yang dibawa saat berganti Setor/Tarik
   hal['dana-darurat/setoran'] = function (q) {
     var jenis = q.jenis === 'tarik' ? 'tarik' : 'setor';
     var s = BP.statusDanaDarurat();
@@ -412,12 +451,14 @@
       var n = H.parseAngka(q.nominal);
       return { alihkan: '#/pindah?' + (jenis === 'tarik' ? 'dari=' : 'ke=') + encodeURIComponent(s.dompet.id) + (n ? '&nominal=' + n : '') };
     }
+    var bawa = drafDD || {};
+    drafDD = null;
     var html = '<form class="tumpuk-16 sempit" data-form="dd-setoran" novalidate>' +
       '<div class="segmen" role="radiogroup" aria-label="Jenis catatan">' + ui.radioSegmen('jenis', [['setor', 'Setor'], ['tarik', 'Tarik']], jenis, 'jenis-dd') + '</div>' +
       '<div class="kartu baris-antara"><span class="redup">Terkumpul saat ini</span><strong class="angka">' + rp(s.terkumpul) + '</strong></div>' +
       ui.isianUang({ label: jenis === 'tarik' ? 'Nominal yang ditarik' : 'Nominal setoran', nama: 'nominal', nilai: H.parseAngka(q.nominal), wajib: true }) +
-      '<label class="kolom"><span>Tanggal</span><input class="isian" type="date" name="tanggal" value="' + BP.hariIni() + '"></label>' +
-      '<label class="kolom"><span>Catatan (opsional)</span><input class="isian" name="catatan" maxlength="120" placeholder="' + (jenis === 'tarik' ? 'Contoh: biaya rumah sakit' : 'Contoh: setoran bulanan') + '"></label>' +
+      ui.isianTanggal({ label: 'Tanggal', nama: 'tanggal', nilai: H.validISO(bawa.tanggal) ? bawa.tanggal : BP.hariIni() }) +
+      '<label class="kolom"><span>Catatan (opsional)</span><input class="isian" name="catatan" maxlength="120" placeholder="' + (jenis === 'tarik' ? 'Contoh: biaya rumah sakit' : 'Contoh: setoran bulanan') + '" value="' + esc(bawa.catatan || '') + '"></label>' +
       (jenis === 'tarik' ? ui.kotakInfo('Pakai dana darurat hanya untuk keadaan mendesak dan tidak terduga. Isi kembali secepatnya setelah dipakai.', 'peringatan')
         : ui.kotakInfo('Budget+ hanya mencatat. Pindahkan uangnya sendiri ke rekening dana daruratmu, misalnya tabungan syariah.')) +
       '<p class="galat" role="alert"></p>' +
@@ -426,7 +467,8 @@
   };
 
   BP.saatGanti['jenis-dd'] = function (el) {
-    var f = el.form, n = f ? BP.nilaiUang(f.elements.nominal) : 0;
+    var e = el.form.elements, n = BP.nilaiUang(e.nominal);
+    drafDD = { tanggal: e.tanggal.value, catatan: e.catatan.value };
     BP.ganti('#/dana-darurat/setoran?jenis=' + el.value + (n ? '&nominal=' + n : ''));
   };
 
@@ -451,53 +493,56 @@
   hal.zakat = function (q) {
     var tab = TAB_ZAKAT.filter(function (t) { return t[0] === q.tab; })[0] || TAB_ZAKAT[0];
     var isi = tab[0] === 'simpanan' ? tabSimpanan() : tab[0] === 'fitrah' ? tabFitrah() : tab[0] === 'riwayat' ? tabRiwayatZakat() : tabPenghasilan(q);
-    var html = '<div class="tumpuk-16"><nav class="tab" aria-label="Jenis zakat">' + TAB_ZAKAT.map(function (t) {
+    var html = '<div class="tumpuk-16"><nav class="segmen" aria-label="Jenis zakat">' + TAB_ZAKAT.map(function (t) {
       return '<a href="#/zakat?tab=' + t[0] + '"' + (t[0] === tab[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</a>';
     }).join('') + '</nav>' + isi + '</div>';
     return { judul: 'Zakat', judulAtas: true, nav: 'zakat m-zakat', html: html };
   };
 
-  function statusBayar(r) {
-    return '<div class="kotak-info">' + ikon('centang', 20) + '<div><strong>Sudah dibayar ' + H.formatTanggal(r.tanggal, 'sedang') + '</strong><br>' +
-      '<span class="kecil redup">' + rp(r.nominal) + ' melalui ' + esc(r.kanal) + (r.catatan ? ' · ' + esc(r.catatan) : '') + '</span></div></div>';
+  // Pembayaran yang sudah dicatat untuk satu tagihan zakat.
+  function kotakBayar(daftar) {
+    if (!daftar.length) return '';
+    var satu = daftar.length === 1, total = daftar.reduce(function (a, r) { return a + r.nominal; }, 0);
+    return '<div class="kotak-info">' + ikon('centang', 20) + '<div class="tumpuk-4"><strong>Sudah dibayar ' + (satu ? H.formatTanggal(daftar[0].tanggal, 'sedang') : rp(total) + ' dalam ' + daftar.length + ' kali') + '</strong>' +
+      daftar.map(function (r) {
+        return '<span class="kecil redup">' + (satu ? '' : H.formatTanggal(r.tanggal, 'sedang') + ': ') + rp(r.nominal) + ' melalui ' + esc(r.kanal) + (r.catatan ? ' · ' + esc(r.catatan) : '') + '</span>';
+      }).join('') + '</div></div>';
   }
-
-  function tahunanPenghasilan(tahun) {
-    var total = d().transaksi.reduce(function (a, t) { return a + (t.jenis === 'masuk' && t.tanggal.slice(0, 4) === tahun ? t.nominal : 0); }, 0);
-    var dibayar = d().zakat.riwayat.reduce(function (a, r) {
-      var cocok = (r.jenis === 'penghasilan' && r.periode.slice(0, 4) === tahun) || (r.jenis === 'penghasilan-tahunan' && r.periode === tahun);
-      return a + (cocok ? r.nominal : 0);
-    }, 0);
-    return H.zakatPenghasilanTahun(total, dibayar);
+  // s: hasil BP.zakatBulan, BP.zakatHaul, atau zakatFitrah. Riwayat bayar, sisa yang belum dibayar, dan tombol untuk mencatatnya.
+  function bagianBayar(s, href, kelasTombol) {
+    var html = kotakBayar(s.daftar);
+    if (s.dariTahunan > 0) html += ui.kotakInfo((s.lunas && !s.daftar.length ? 'Sudah tertutup' : rp(s.dariTahunan) + ' tertutup') + ' pembayaran zakat setahun.', '', 'centang');
+    if (s.lunas) return html;
+    var ada = s.kurang < s.tagihan;
+    return html + (ada ? '<div class="baris-antara"><span class="redup">Masih kurang</span><strong class="angka emas">' + rp(s.kurang) + '</strong></div>' : '') +
+      '<a class="tombol ' + (kelasTombol || 'tombol-emas') + ' tombol-penuh" href="' + href + '">' + ikon('centang', 20) + (ada ? 'Tandai kekurangan sudah dibayar' : 'Tandai sudah dibayar') + '</a>';
   }
 
   function tabPenghasilan(q) {
     var bulan = ui.bulanDariQuery(q);
-    var z = H.zakatPenghasilanBulan(BP.penghasilanBulan(bulan));
-    var bayar = BP.zakatDibayar('penghasilan', bulan);
+    var z = BP.zakatBulan(bulan);
     var html = ui.pilihBulan('zakat', bulan, 'tab=penghasilan') + '<div class="dua-kolom"><div class="tumpuk-16">';
     html += '<div class="kartu tumpuk">' +
       '<div class="baris-antara"><span class="label redup">Penghasilan ' + H.namaBulan(bulan) + '</span>' + (z.wajib ? ui.pil('Mencapai nisab', 'emas') : ui.pil('Di bawah nisab', 'netral')) + '</div>' +
-      '<strong class="besar angka">' + rp(z.penghasilan) + '</strong>' +
+      ui.besar(rp(z.penghasilan)) +
       ui.progres(z.nisab ? z.penghasilan / z.nisab : 0, 'emas', 'Penghasilan dibanding nisab bulanan') +
       '<div class="baris-antara kecil"><span class="redup">Nisab per bulan</span><span class="angka">' + rp(z.nisab) + '</span></div></div>';
     if (z.wajib) {
-      html += '<div class="kartu tumpuk"><span class="label redup">Zakat penghasilan · 2,5%</span><strong class="besar angka emas">' + rp(z.zakat) + '</strong>' +
-        '<span class="kecil redup">' + rp(z.penghasilan) + ' × 2,5%</span>' +
-        (bayar ? statusBayar(bayar) : '<a class="tombol tombol-emas tombol-penuh" href="#/zakat/tandai?jenis=penghasilan&periode=' + bulan + '">' + ikon('centang', 20) + 'Tandai sudah dibayar</a>') + '</div>';
+      html += '<div class="kartu tumpuk"><span class="label redup">Zakat penghasilan · ' + BP.teksTarifZakat() + '</span>' + ui.besar(rp(z.zakat), 'emas') +
+        '<span class="kecil redup">' + rp(z.penghasilan) + ' × ' + BP.teksTarifZakat() + '</span>' + bagianBayar(z, '#/zakat/tandai?jenis=penghasilan&periode=' + bulan) + '</div>';
     } else {
+      html += kotakBayar(z.daftar);
       html += ui.kotakInfo(z.penghasilan > 0
         ? 'Penghasilan bulan ini belum mencapai nisab, jadi belum wajib zakat penghasilan bulanan. Kamu tetap bisa berinfak atau bersedekah. Bila penghasilanmu tidak tetap, lihat hitungan tahunan.'
         : 'Belum ada pemasukan tercatat di bulan ini. <a href="#/catat?jenis=masuk">Catat pemasukan</a>.', 'emas', 'zakat');
     }
     html += '</div><div class="tumpuk-16">';
-    var tahun = bulan.slice(0, 4), zt = tahunanPenghasilan(tahun);
-    var bayarTahun = BP.zakatDibayar('penghasilan-tahunan', tahun);
+    var tahun = bulan.slice(0, 4), zt = BP.zakatTahun(tahun);
     html += '<div class="kartu tumpuk-8"><h2>Hitungan tahunan ' + tahun + '</h2><p class="kecil redup">Untuk penghasilan tidak tetap: zakat dihitung dari total Januari–Desember bila mencapai nisab tahunan. Pembayaran bulanan yang sudah dicatat mengurangi kekurangannya.</p>' +
-      rincian([['Total penghasilan', rp(zt.total)], ['Nisab per tahun', rp(zt.nisab)], ['Zakat setahun (2,5%)', zt.wajib ? rp(zt.zakatSetahun) : 'Belum wajib'], ['Sudah dibayar', rp(zt.sudahDibayar)], ['Kekurangan', '<strong class="emas">' + rp(zt.kekurangan) + '</strong>']]) +
-      (zt.wajib && zt.kekurangan > 0 && !bayarTahun ? '<a class="tombol tombol-garis tombol-penuh" href="#/zakat/tandai?jenis=penghasilan-tahunan&periode=' + tahun + '&nominal=' + zt.kekurangan + '">Tandai kekurangan sudah dibayar</a>' : '') +
-      (bayarTahun ? statusBayar(bayarTahun) : '') + '</div>';
-    html += ui.kotakInfo(esc(PAR.zakat.dasarPenghasilan) + ' Nisab: ' + esc(PAR.zakat.sumberNisab) + ' ' + esc(PAR.zakat.pembanding24Karat.keterangan), '', 'info');
+      rincian([['Total penghasilan', rp(zt.total)], ['Nisab per tahun', rp(zt.nisab)], ['Zakat setahun (' + BP.teksTarifZakat() + ')', zt.wajib ? rp(zt.zakatSetahun) : 'Belum wajib'], ['Sudah dibayar', rp(zt.bayar)], ['Kekurangan', zt.kurang > 0 ? '<strong class="emas">' + rp(zt.kurang) + '</strong>' : rp(0)]]) +
+      kotakBayar(zt.daftar.filter(function (r) { return r.jenis === 'penghasilan-tahunan'; })) +
+      (zt.wajib && zt.kurang > 0 ? '<a class="tombol tombol-garis tombol-penuh" href="#/zakat/tandai?jenis=penghasilan-tahunan&periode=' + tahun + '">Tandai ' + (zt.bayar > 0 ? 'kekurangan' : 'zakat setahun') + ' sudah dibayar</a>' : '') + '</div>';
+    html += ui.rinci('Dasar hitungan dan sumber nisab', esc(PAR.zakat.dasarPenghasilan) + ' Nisab: ' + esc(PAR.zakat.sumberNisab) + ' ' + esc(PAR.zakat.pembanding24Karat.keterangan));
     html += ui.disclaimer() + '</div></div>';
     return html;
   }
@@ -508,7 +553,7 @@
     var html = '<div class="dua-kolom"><div class="tumpuk-16">';
     if (hs.adaCatatan) {
       html += '<div class="kartu tumpuk"><div class="baris-antara"><span class="label redup">Saldo simpanan terakhir</span>' + (hs.mencapaiNisab ? ui.pil('Mencapai nisab', 'emas') : ui.pil('Di bawah nisab', 'netral')) + '</div>' +
-        '<strong class="besar angka">' + rp(hs.saldoTerakhir) + '</strong>' + ui.progres(hs.saldoTerakhir / hs.nisab, 'emas', 'Saldo dibanding nisab') +
+        ui.besar(rp(hs.saldoTerakhir)) + ui.progres(hs.saldoTerakhir / hs.nisab, 'emas', 'Saldo dibanding nisab') +
         '<div class="baris-antara kecil"><span class="redup">Nisab (85 gram emas)</span><span class="angka">' + rp(hs.nisab) + '</span></div></div>';
     }
     if (hs.berjalan) {
@@ -516,16 +561,15 @@
       html += '<div class="kartu tumpuk"><div class="baris-antara"><h2>Haul berjalan</h2>' + ui.pil(b.sisaHari + ' hari lagi', 'emas') + '</div>' +
         ui.progres(b.lamaHari ? b.sudahHari / b.lamaHari : 0, 'emas', 'Progres haul') +
         rincian([['Mulai', H.formatTanggal(b.mulai, 'sedang') + '<br><span class="kecil redup">' + H.formatHijriah(b.mulai) + '</span>'], ['Berakhir', H.formatTanggal(b.akhir, 'sedang') + '<br><span class="kecil redup">' + H.formatHijriah(b.akhir) + '</span>'], ['Perkiraan zakat', '<strong class="emas">' + rp(hs.perkiraanZakat) + '</strong>']]) +
-        '<p class="kecil redup">Perkiraan = 2,5% × saldo terakhir. Angka pasti dihitung dari saldo saat haul berakhir.</p></div>';
+        '<p class="kecil redup">Perkiraan = ' + BP.teksTarifZakat() + ' × saldo terakhir. Angka pasti dihitung dari saldo saat haul berakhir.</p></div>';
     } else if (hs.adaCatatan && !hs.mencapaiNisab) {
       html += ui.kotakInfo('Saldo di bawah nisab, jadi haul belum berjalan. Haul dimulai saat saldo tercatat mencapai nisab.', 'emas', 'jam');
     }
     hs.selesai.slice().reverse().forEach(function (x) {
-      var bayar = BP.zakatDibayar('simpanan', x.akhir);
-      html += '<div class="kartu tumpuk-8"><div class="baris-antara"><strong>Haul selesai ' + H.formatTanggal(x.akhir, 'sedang') + '</strong>' + (bayar ? ui.pil('Sudah dibayar') : ui.pil('Jatuh tempo', 'emas')) + '</div>' +
-        '<span class="kecil redup">' + H.formatHijriah(x.mulai) + ' sampai ' + H.formatHijriah(x.akhir) + ' · 2,5% × ' + rp(x.saldoAkhir) + '</span>' +
-        '<strong class="angka emas" style="font-size:20px">' + rp(x.zakat) + '</strong>' +
-        (bayar ? statusBayar(bayar) : '<a class="tombol tombol-emas tombol-penuh" href="#/zakat/tandai?jenis=simpanan&periode=' + x.akhir + '&nominal=' + x.zakat + '">Tandai sudah dibayar</a>') + '</div>';
+      var s = BP.zakatHaul(x);
+      html += '<div class="kartu tumpuk-8"><div class="baris-antara"><strong>Haul selesai ' + H.formatTanggal(x.akhir, 'sedang') + '</strong>' + (s.lunas ? ui.pil('Sudah dibayar') : ui.pil(s.sebagian ? 'Dibayar sebagian' : 'Jatuh tempo', 'emas')) + '</div>' +
+        '<span class="kecil redup">' + H.formatHijriah(x.mulai) + ' sampai ' + H.formatHijriah(x.akhir) + ' · ' + BP.teksTarifZakat() + ' × ' + rp(x.saldoAkhir) + '</span>' +
+        '<strong class="angka emas" style="font-size:20px">' + rp(x.zakat) + '</strong>' + bagianBayar(s, '#/zakat/tandai?jenis=simpanan&periode=' + x.akhir) + '</div>';
     });
     if (!hs.adaCatatan) {
       html += '<div class="kartu">' + ui.kosong('celengan', 'Belum ada catatan saldo', 'Catat total simpananmu (tabungan, deposito, emas) untuk menghitung haul dan zakat simpanan.') + '</div>';
@@ -535,17 +579,17 @@
       '<p class="kecil redup">Catat lagi bila saldo berubah banyak, terutama bila turun di bawah nisab.</p>' +
       ui.isianUang({ label: 'Total simpanan', nama: 'saldo', placeholder: 'Contoh: 25.000.000', wajib: true }) +
       (BP.dompetAda().length ? '<button type="button" class="tautan kecil" data-aksi="isi-saldo-dompet" style="align-self:flex-start">Isi dari total semua dompet (' + rp(Math.max(0, BP.ringkasDompet().total)) + ')</button>' : '') +
-      '<label class="kolom"><span>Per tanggal</span><input class="isian" type="date" name="tanggal" value="' + kini + '" max="' + kini + '"></label>' +
+      ui.isianTanggal({ label: 'Per tanggal', nama: 'tanggal', nilai: kini, maks: kini, judul: 'Saldo per tanggal' }) +
       '<label class="kolom"><span>Catatan (opsional)</span><input class="isian" name="catatan" maxlength="120" placeholder="Contoh: tabungan + emas"></label>' +
       '<p class="galat" role="alert"></p><button class="tombol tombol-primer tombol-penuh" type="submit">Simpan saldo</button></form>';
     var catatan = dt.zakat.simpanan.slice().sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : 0; });
     if (catatan.length) {
-      html += '<section class="tumpuk-8"><h2 class="judul-kecil">Catatan saldo</h2><div class="kartu-daftar">' + catatan.map(function (c) {
+      html += '<section class="tumpuk-8"><div class="judul-bagian"><h2>Catatan saldo</h2></div><div class="kartu-daftar">' + catatan.map(function (c) {
         return '<div class="baris-teman"><span class="ikon-bulat emas">' + ikon('celengan', 18) + '</span><div class="teks"><strong class="angka">' + rp(c.saldo) + '</strong><span class="ket">' + H.formatTanggal(c.tanggal, 'sedang') + (c.catatan ? ' · ' + esc(c.catatan) : '') + '</span></div>' +
           '<button type="button" class="tombol-ikon" data-aksi="hapus-saldo" data-id="' + esc(c.id) + '" aria-label="Hapus catatan saldo ' + rp(c.saldo) + '">' + ikon('sampah', 18) + '</button></div>';
       }).join('') + '</div></section>';
     }
-    html += ui.kotakInfo('Haul dihitung dengan kalender Hijriah Umm al-Qura (354 atau 355 hari). Haul dimulai saat saldo mencapai nisab dan dimulai ulang bila saldo tercatat turun di bawah nisab.', '', 'jam') + ui.disclaimer() + '</div></div>';
+    html += ui.rinci('Cara haul dihitung', 'Haul dihitung dengan kalender Hijriah Umm al-Qura (354 atau 355 hari). Haul dimulai saat saldo mencapai nisab dan dimulai ulang bila saldo tercatat turun di bawah nisab.', 'jam') + ui.disclaimer() + '</div></div>';
     return html;
   }
 
@@ -584,19 +628,25 @@
     });
   };
 
+  // Zakat fitrah satu tahun Hijriah menurut jumlah jiwa dan besaran per jiwa sekarang.
+  function zakatFitrah(tahunHijriah) {
+    var dt = d(), zf = H.zakatFitrah(dt.profil.anggotaKeluarga, dt.zakat.fitrahPerJiwa || PAR.zakat.fitrahPerJiwa);
+    var daftar = BP.zakatFitrahDibayar(tahunHijriah), bayar = daftar.reduce(function (a, r) { return a + r.nominal; }, 0);
+    return { jiwa: zf.jiwa, perJiwa: zf.perJiwa, tagihan: zf.total, daftar: daftar, bayar: bayar, kurang: Math.max(0, zf.total - bayar), lunas: bayar > 0 && bayar >= zf.total, sebagian: bayar > 0 && bayar < zf.total };
+  }
+
   function tabFitrah() {
     var dt = d(), kini = BP.hariIni();
     var jf = H.jadwalFitrah(kini);
     var perJiwa = dt.zakat.fitrahPerJiwa || PAR.zakat.fitrahPerJiwa;
-    var zf = H.zakatFitrah(dt.profil.anggotaKeluarga, perJiwa);
-    var bayar = BP.zakatDibayar('fitrah', 'fitrah-' + jf.tahunHijriah);
+    var zf = zakatFitrah(jf.tahunHijriah);
     var html = '<div class="dua-kolom"><div class="tumpuk-16">';
-    html += '<form class="kartu tumpuk" data-form="fitrah" novalidate><div class="baris-antara"><span class="label redup">Zakat fitrah ' + jf.tahunHijriah + ' H</span>' + (bayar ? ui.pil('Sudah dibayar') : jf.dalamMasaPengingat ? ui.pil('Waktunya menunaikan', 'emas') : ui.pil('Belum waktunya', 'netral')) + '</div>' +
-      '<strong class="besar angka emas" id="totalFitrah">' + rp(zf.total) + '</strong>' +
+    html += '<form class="kartu tumpuk" data-form="fitrah" novalidate><div class="baris-antara"><span class="label redup">Zakat fitrah ' + jf.tahunHijriah + ' H</span>' + (zf.lunas ? ui.pil('Sudah dibayar') : zf.sebagian ? ui.pil('Dibayar sebagian', 'emas') : jf.dalamMasaPengingat ? ui.pil('Waktunya menunaikan', 'emas') : ui.pil('Belum waktunya', 'netral')) + '</div>' +
+      '<strong class="besar angka emas" id="totalFitrah">' + rp(zf.tagihan) + '</strong>' +
       '<span class="kecil redup" id="rumusFitrah">' + zf.jiwa + ' jiwa × ' + rp(zf.perJiwa) + '</span>' +
       '<div class="kolom"><span class="label-kolom" id="labelJiwa">Jumlah jiwa yang ditanggung</span>' + ui.stepper('jiwa', zf.jiwa, 1, 50, 'jiwa', 'labelJiwa') + '</div>' +
       ui.isianUang({ label: 'Besaran per jiwa', nama: 'perJiwa', nilai: perJiwa, ketik: 'fitrah', bantuan: esc(PAR.zakat.sumberFitrah) + ' Sesuaikan bila lembaga di daerahmu menetapkan angka lain.' }) +
-      (bayar ? statusBayar(bayar) : '<a class="tombol tombol-emas tombol-penuh" id="tandaiFitrah" href="#/zakat/tandai?jenis=fitrah&periode=fitrah-' + jf.tahunHijriah + '">' + ikon('centang', 20) + 'Tandai sudah dibayar</a>') + '</form>';
+      '<div class="tumpuk" id="bayarFitrah" data-tahun="' + jf.tahunHijriah + '">' + bayarFitrah(zf, jf.tahunHijriah) + '</div></form>';
     html += '</div><div class="tumpuk-16">';
     html += '<div class="kartu tumpuk-8"><h2>Jadwal ' + jf.tahunHijriah + ' H</h2>' +
       rincian([
@@ -609,6 +659,8 @@
     return html;
   }
 
+  function bayarFitrah(zf, tahun) { return bagianBayar(zf, '#/zakat/tandai?jenis=fitrah&periode=fitrah-' + tahun); }
+
   function perbaruiFitrah(f) {
     if (!f) return;
     var jiwa = Number(f.elements.jiwa.value) || 1;
@@ -620,6 +672,8 @@
     d().profil.anggotaKeluarga = jiwa;
     d().zakat.fitrahPerJiwa = perJiwa && perJiwa !== PAR.zakat.fitrahPerJiwa ? perJiwa : null;
     BP.simpan();
+    var b = document.getElementById('bayarFitrah');
+    if (b) b.innerHTML = bayarFitrah(zakatFitrah(b.getAttribute('data-tahun')), b.getAttribute('data-tahun'));
   }
   BP.saatLangkah.jiwa = function (v, inp) { perbaruiFitrah(inp.form); };
   BP.saatKetik.fitrah = function (el) { perbaruiFitrah(el.form); };
@@ -629,15 +683,23 @@
     var daftar = d().zakat.riwayat.slice().sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : 0; });
     if (!daftar.length) return '<div class="kartu">' + ui.kosong('zakat', 'Belum ada riwayat zakat', 'Zakat yang kamu tandai sudah dibayar akan tercatat di sini.') + '</div>';
     var perTahun = {};
-    daftar.forEach(function (r) { var th = r.tanggal.slice(0, 4); perTahun[th] = (perTahun[th] || 0) + r.nominal; });
-    return '<div class="tumpuk-16 sempit"><div class="kisi-2">' + Object.keys(perTahun).sort().reverse().slice(0, 2).map(function (th) {
-      return '<div class="kartu tumpuk-4"><span class="label redup">Total ' + th + '</span><strong class="angka emas">' + rp(perTahun[th]) + '</strong></div>';
-    }).join('') + '</div><div class="kartu-daftar">' + daftar.map(function (r) {
-      return '<div class="baris-teman"><span class="ikon-bulat emas">' + ikon('zakat', 18) + '</span><div class="teks"><strong>' + esc(r.label) + '</strong>' +
+    daftar.forEach(function (r) {
+      var th = r.tanggal.slice(0, 4), x = perTahun[th] || (perTahun[th] = { nominal: 0, kali: 0 });
+      x.nominal += r.nominal;
+      x.kali++;
+    });
+    var tahun = Object.keys(perTahun).sort().reverse(), baru = perTahun[tahun[0]];
+    // Tab ini sudah bernama Zakat, jadi kata "Zakat" di depan tiap catatan tidak diulang.
+    function namaCatatan(label) { var x = label.replace(/^Zakat /, ''); return x.charAt(0).toUpperCase() + x.slice(1); }
+    return '<div class="dua-kolom"><div class="tumpuk-16"><div class="kartu tumpuk-8"><span class="label redup">Zakat dibayar ' + tahun[0] + '</span>' +
+      ui.besar(rp(baru.nominal), 'emas') + '<span class="kecil redup">' + baru.kali + ' pembayaran tercatat</span>' +
+      (tahun.length > 1 ? rincian(tahun.slice(1, 4).map(function (th) { return ['Tahun ' + th, rp(perTahun[th].nominal)]; })) : '') +
+      '</div></div><div class="tumpuk-16"><div class="kartu-daftar catatan-zakat">' + daftar.map(function (r) {
+      return '<div class="baris-teman"><span class="ikon-bulat emas">' + ikon('zakat', 18) + '</span><div class="teks"><strong>' + esc(namaCatatan(r.label)) + '</strong>' +
         '<span class="ket">' + H.formatTanggal(r.tanggal, 'sedang') + ' · ' + esc(r.kanal) + (r.catatan ? ' · ' + esc(r.catatan) : '') + '</span></div>' +
-        '<strong class="angka">' + rp(r.nominal) + '</strong>' +
-        '<button type="button" class="tombol-ikon" data-aksi="hapus-zakat" data-id="' + esc(r.id) + '" aria-label="Hapus ' + esc(r.label) + '">' + ikon('sampah', 18) + '</button></div>';
-    }).join('') + '</div><p class="kecil redup">' + esc(PAR.zakat.infoPajak) + '</p></div>';
+        '<span class="sisi-kanan"><strong class="angka">' + rp(r.nominal) + '</strong>' +
+        '<button type="button" class="tombol-ikon" data-aksi="hapus-zakat" data-id="' + esc(r.id) + '" aria-label="Hapus ' + esc(r.label) + '">' + ikon('sampah', 18) + '</button></span></div>';
+    }).join('') + '</div><p class="kecil redup">' + esc(PAR.zakat.infoPajak) + '</p></div></div>';
   }
 
   aksi['hapus-zakat'] = function (el) {
@@ -656,21 +718,22 @@
 
   /* ----- D-05 · Tandai sudah dibayar ----- */
 
+  // status: tagihan, pembayaran yang sudah ada, dan sisanya.
   function infoZakat(jenis, periode) {
-    var dt = d();
-    if (jenis === 'penghasilan' && /^\d{4}-\d{2}$/.test(periode)) {
-      return { label: 'Zakat penghasilan ' + H.namaBulan(periode), nominal: H.zakatPenghasilanBulan(BP.penghasilanBulan(periode)).zakat, tab: 'penghasilan&bulan=' + periode };
+    if (jenis === 'penghasilan' && H.validISO(periode + '-01')) {
+      return { label: 'Zakat penghasilan ' + H.namaBulan(periode), status: BP.zakatBulan(periode), tab: 'penghasilan&bulan=' + periode };
     }
     if (jenis === 'penghasilan-tahunan' && /^\d{4}$/.test(periode)) {
-      return { label: 'Zakat penghasilan tahun ' + periode + ' (kekurangan)', nominal: tahunanPenghasilan(periode).kekurangan, tab: 'penghasilan&bulan=' + periode + '-12' };
+      var zt = BP.zakatTahun(periode), bIni = BP.bulanIni();
+      return { label: 'Zakat penghasilan tahun ' + periode + (zt.bayar > 0 ? ' (kekurangan)' : ''), status: zt, tab: 'penghasilan&bulan=' + (periode === bIni.slice(0, 4) ? bIni : periode + '-12') };
     }
     if (jenis === 'simpanan' && H.validISO(periode)) {
-      var x = H.statusHaul(dt.zakat.simpanan, BP.hariIni()).selesai.filter(function (s) { return s.akhir === periode; })[0];
-      return { label: 'Zakat simpanan, haul berakhir ' + H.formatTanggal(periode, 'sedang'), nominal: x ? x.zakat : 0, tab: 'simpanan' };
+      var x = H.statusHaul(d().zakat.simpanan, BP.hariIni()).selesai.filter(function (s) { return s.akhir === periode; })[0];
+      return x ? { label: 'Zakat simpanan, haul berakhir ' + H.formatTanggal(periode, 'sedang'), status: BP.zakatHaul(x), haulMulai: x.mulai, tab: 'simpanan' } : null;
     }
     if (jenis === 'fitrah' && /^fitrah-\d{4}$/.test(periode)) {
-      var zf = H.zakatFitrah(dt.profil.anggotaKeluarga, dt.zakat.fitrahPerJiwa || PAR.zakat.fitrahPerJiwa);
-      return { label: 'Zakat fitrah ' + periode.slice(7) + ' H (' + zf.jiwa + ' jiwa)', nominal: zf.total, tab: 'fitrah' };
+      var zf = zakatFitrah(periode.slice(7));
+      return { label: 'Zakat fitrah ' + periode.slice(7) + ' H (' + zf.jiwa + ' jiwa)', status: zf, tab: 'fitrah' };
     }
     return null;
   }
@@ -678,17 +741,17 @@
   hal['zakat/tandai'] = function (q) {
     var info = infoZakat(q.jenis, q.periode || '');
     if (!info) return { alihkan: '#/zakat' };
-    var kembali = '#/zakat?tab=' + info.tab;
-    var sudah = BP.zakatDibayar(q.jenis, q.periode);
-    if (sudah) {
-      return { judul: 'Tandai sudah dibayar', kembali: kembali, nav: 'zakat m-zakat', html: '<div class="tumpuk-16 sempit">' + statusBayar(sudah) + '<a class="tombol tombol-primer" href="#/zakat?tab=riwayat">Lihat riwayat zakat</a></div>' };
+    var kembali = '#/zakat?tab=' + info.tab, s = info.status;
+    if (s.lunas) {
+      return { judul: 'Tandai sudah dibayar', kembali: kembali, nav: 'zakat m-zakat', html: '<div class="tumpuk-16 sempit">' + bagianBayar(s) + '<a class="tombol tombol-primer" href="#/zakat?tab=riwayat">Lihat riwayat zakat</a></div>' };
     }
     var kini = BP.hariIni();
     var html = '<form class="tumpuk-16 sempit" data-form="tandai-zakat" novalidate>' +
       '<input type="hidden" name="jenis" value="' + esc(q.jenis) + '"><input type="hidden" name="periode" value="' + esc(q.periode) + '">' +
-      '<div class="kartu tumpuk-4"><span class="label redup">Jenis zakat</span><strong>' + esc(info.label) + '</strong></div>' +
-      ui.isianUang({ label: 'Nominal', nama: 'nominal', nilai: H.parseAngka(q.nominal) || info.nominal, wajib: true }) +
-      '<label class="kolom"><span>Tanggal bayar</span><input class="isian" type="date" name="tanggal" value="' + kini + '" max="' + kini + '"></label>' +
+      '<div class="kartu tumpuk-4"><span class="label redup">Jenis zakat</span><strong>' + esc(info.label) + '</strong>' +
+        (s.kurang < s.tagihan ? '<span class="kecil redup">Sudah dibayar ' + rp(s.tagihan - s.kurang) + ' dari ' + rp(s.tagihan) + '</span>' : '') + '</div>' +
+      ui.isianUang({ label: 'Nominal', nama: 'nominal', nilai: s.kurang || H.parseAngka(q.nominal), wajib: true }) +
+      ui.isianTanggal({ label: 'Tanggal bayar', nama: 'tanggal', nilai: kini, maks: kini, judul: 'Dibayar tanggal berapa?' }) +
       '<fieldset><legend>Dibayar melalui</legend><div class="pilihan-kartu">' + PAR.zakat.kanal.map(function (k, i) {
         return '<label><input type="radio" name="kanal" value="' + esc(k) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(k) + '</span></label>';
       }).join('') + '</div></fieldset>' +
@@ -710,11 +773,12 @@
     var jenis = f.elements.jenis.value, periode = f.elements.periode.value;
     var info = infoZakat(jenis, periode);
     if (!info) { BP.ganti('#/zakat'); return; }
-    if (BP.zakatDibayar(jenis, periode)) { BP.toast('Zakat ini sudah ditandai dibayar.'); BP.kembali('#/zakat?tab=' + info.tab); return; }
+    if (info.status.lunas) { BP.toast('Zakat ini sudah ditandai dibayar.'); BP.kembali('#/zakat?tab=' + info.tab); return; }
     var nominal = BP.nilaiUang(f.elements.nominal), tanggal = f.elements.tanggal.value;
     if (nominal <= 0) return galat(f, 'Masukkan nominal lebih dari Rp0.', f.elements.nominal);
     if (!H.validISO(tanggal)) return galat(f, 'Pilih tanggal bayar yang valid.', f.elements.tanggal);
-    var r = { id: BP.uid(), jenis: jenis, periode: periode, label: info.label, nominal: nominal, tanggal: tanggal, kanal: BP.nilaiRadio(f, 'kanal') || PAR.zakat.kanal[0], catatan: f.elements.catatan.value.trim().slice(0, 120), trxId: null };
+    if (tanggal > BP.hariIni()) return galat(f, 'Tanggal bayar tidak boleh setelah hari ini.', f.elements.tanggal);
+    var r = { id: BP.uid(), jenis: jenis, periode: periode, label: info.label, nominal: nominal, tanggal: tanggal, kanal: BP.nilaiRadio(f, 'kanal') || PAR.zakat.kanal[0], catatan: f.elements.catatan.value.trim().slice(0, 120), trxId: null, haulMulai: info.haulMulai || null };
     var dompetId = BP.dompetDariForm(f, 'dompet');
     if (f.elements.catatPengeluaran.checked && !dompetId) return galat(f, 'Pilih dompet pembayarnya.', f.elements.dompet);
     if (f.elements.catatPengeluaran.checked) {
@@ -724,7 +788,8 @@
     }
     d().zakat.riwayat.push(r);
     BP.simpan();
-    BP.toast(info.label + ' tercatat sudah dibayar', 'centang');
+    var sisa = infoZakat(jenis, periode).status.kurang;
+    BP.toast(info.label + (sisa > 0 ? ' tercatat, masih kurang ' + rp(sisa) : ' tercatat sudah dibayar'), 'centang');
     BP.kembali('#/zakat?tab=' + info.tab);
   };
 
@@ -776,24 +841,33 @@
     var imbal = H.parseDesimal(f.elements.imbal.value);
     return {
       setoran: BP.nilaiUang(f.elements.setoran), usia: usia, usiaPensiun: usiaPensiun,
-      imbalPersen: isFinite(imbal) && imbal > 0 ? Math.min(imbal, 30) : 0, target: BP.nilaiUang(f.elements.target), profil: p, saldoAwal: saldoPensiun()
+      imbalPersen: isFinite(imbal) && imbal > 0 ? imbal : 0, target: BP.nilaiUang(f.elements.target), profil: p, saldoAwal: saldoPensiun()
     };
   }
 
+  var IMBAL_MAKS = 30;
+  // Kosong bila semua isian bisa dihitung. Yang salah disebutkan, bukan diganti diam-diam.
+  function salahPensiun(m) {
+    if (m.usia == null || m.usia < 10 || m.usia > 100) return 'Isi usia sekarang (10–100 tahun) untuk melihat simulasi.';
+    if (m.usiaPensiun == null || m.usiaPensiun < 30 || m.usiaPensiun > 100 || m.usiaPensiun <= m.usia) return 'Usia pensiun harus 30–100 tahun dan lebih besar dari usia sekarang.';
+    if (m.imbalPersen > IMBAL_MAKS) return 'Imbal hasil paling tinggi ' + IMBAL_MAKS + '% per tahun. Untuk rencana jangka panjang, pakai angka yang wajar.';
+    return '';
+  }
+
   function hasilPensiun(m) {
-    if (m.usia == null || m.usia < 10 || m.usia > 100) return ui.kotakInfo('Isi usia sekarang (10–100 tahun) untuk melihat simulasi.');
-    if (m.usiaPensiun == null || m.usiaPensiun <= m.usia || m.usiaPensiun > 100) return ui.kotakInfo('Usia pensiun harus lebih besar dari usia sekarang dan paling tinggi 100 tahun.', 'peringatan');
+    var salah = salahPensiun(m);
+    if (salah) return ui.kotakInfo(salah, m.usia == null ? '' : 'peringatan');
     var s = H.simulasiPensiun({ setoran: m.setoran, usia: m.usia, usiaPensiun: m.usiaPensiun, imbalPersen: m.imbalPersen, target: m.target, saldoAwal: m.saldoAwal });
     if (!m.setoran) {
       return ui.kotakInfo('Isi setoran per bulan untuk melihat simulasi.' + (s.setoranDibutuhkan ? ' Untuk mencapai target ' + rp(m.target) + ' dalam ' + s.tahun + ' tahun, setor sekitar <strong>' + rp(s.setoranDibutuhkan) + ' per bulan</strong>.' : ''));
     }
     var html = '<div class="kartu tumpuk-8"><span class="label redup">' + (s.pakaiImbal ? 'Perkiraan dana di usia ' : 'Total setoran di usia ') + m.usiaPensiun + '</span>' +
-      '<strong class="besar angka">' + rp(s.nilaiAkhir) + '</strong>' +
+      ui.besar(rp(s.nilaiAkhir)) +
       '<span class="kecil redup">' + rp(m.setoran) + ' × 12 bulan × ' + s.tahun + ' tahun' + (s.pakaiImbal ? ' = ' + rp(s.totalSetoran) + ' setoran' : '') +
         (s.saldoAwal ? ', ditambah saldo dompet pensiun ' + rp(s.saldoAwal) : '') + (s.pakaiImbal ? ', ditambah perkiraan imbal hasil ' + H.formatPersen(s.imbal, 1) + ' per tahun' : '') + '</span>';
     if (s.target) {
       html += ui.progres(s.progresTarget, '', 'Progres terhadap target') +
-        '<div class="baris-antara kecil"><span>' + H.formatPersen(Math.min(s.progresTarget, 9.99)) + ' dari target</span><span class="angka">' + rp(s.target) + '</span></div>';
+        '<div class="baris-antara kecil"><span>' + H.formatPersenBatas(Math.min(s.progresTarget, 9.99)) + ' dari target</span><span class="angka">' + rp(s.target) + '</span></div>';
       html += s.nilaiAkhir < s.target
         ? ui.kotakInfo('Kurang ' + rp(s.target - s.nilaiAkhir) + '. Agar target tercapai, setor sekitar <strong>' + rp(s.setoranDibutuhkan) + ' per bulan</strong>' + (s.pakaiImbal ? ' dengan imbal hasil yang sama.' : '.'), 'emas')
         : ui.kotakInfo('Target tercapai dengan setoran ini.', '', 'centang');
@@ -812,22 +886,32 @@
     var m = bacaPensiun(f), dt = d();
     dt.pensiun.setoran = m.setoran || null;
     dt.pensiun.target = m.target || null;
-    dt.pensiun.imbal = m.imbalPersen || null;
+    if (m.imbalPersen <= IMBAL_MAKS) dt.pensiun.imbal = m.imbalPersen || null;
     if (m.usia != null && m.usia >= 10 && m.usia <= 100) dt.profil.usia = m.usia;
     if (m.usiaPensiun != null && m.usiaPensiun >= 30 && m.usiaPensiun <= 100 && (dt.profil.usia == null || m.usiaPensiun > dt.profil.usia)) dt.profil.usiaPensiun = m.usiaPensiun;
     BP.simpan();
   }
 
+  function hrefSetorPensiun(w, setoran) { return '#/pindah?ke=' + encodeURIComponent(w.id) + (setoran ? '&nominal=' + setoran : ''); }
+
   hal.pensiun = function (q) {
     var p = d().profil, ps = d().pensiun;
-    var setoran = H.parseAngka(q.setoran) || ps.setoran || 0;
+    // Setoran dari usulan alokasi disimpan sekali, lalu alamatnya diganti. Kalau tidak, membuka lagi halaman ini
+    // lewat tombol kembali menimpa angka yang sudah diubah.
+    var usulan = H.parseAngka(q.setoran);
+    if (usulan) {
+      ps.setoran = usulan;
+      BP.simpan();
+      return { alihkan: '#/pensiun' };
+    }
+    var setoran = ps.setoran || 0;
     var m = { setoran: setoran, usia: p.usia, usiaPensiun: p.usiaPensiun, imbalPersen: ps.imbal || 0, target: ps.target || 0, saldoAwal: saldoPensiun() };
     var wP = dompetPensiun(), kartuDompet;
     if (wP) {
-      kartuDompet = '<div class="kartu tumpuk-8"><div class="baris">' + ui.ikonDompet(wP) + '<div class="isi-penuh tumpuk-4"><span class="label redup">Dompet pensiun</span><strong>' + esc(wP.nama) + '</strong></div>' +
+      kartuDompet = '<div class="kartu tumpuk-8"><div class="baris lipat">' + ui.ikonDompet(wP) + '<div class="isi-penuh tumpuk-4"><span class="label redup">Dompet pensiun</span><strong>' + esc(wP.nama) + '</strong></div>' +
           '<strong class="angka">' + rp(m.saldoAwal) + '</strong></div>' +
         '<p class="kecil redup">Saldo dompet ini ikut dihitung sebagai dana awal simulasi.</p>' +
-        '<div class="aksi-dua"><a class="tombol tombol-lembut" href="#/pindah?ke=' + encodeURIComponent(wP.id) + (setoran ? '&nominal=' + setoran : '') + '">' + ikon('tambah', 18) + 'Setor</a>' +
+        '<div class="aksi-dua"><a class="tombol tombol-lembut" id="setorPensiun" href="' + hrefSetorPensiun(wP, setoran) + '">' + ikon('tambah', 18) + 'Setor</a>' +
         '<a class="tombol tombol-garis" href="#/dompet/detail?id=' + encodeURIComponent(wP.id) + '">Lihat dompet</a></div></div>';
     } else {
       var calon = BP.dompetAktif().filter(function (x) { return !x.bukuKas && x.id !== d().danaDarurat.dompetId && !BP.tujuanDompet(x.id); });
@@ -839,7 +923,7 @@
           : '<a class="tombol tombol-lembut tombol-penuh" href="#/dompet/tambah?pakai=pensiun">' + ikon('tambah', 18) + 'Buat dompet pensiun</a>') + '</form>';
     }
     var html = '<div class="dua-kolom"><form class="tumpuk-16" data-form="pensiun" novalidate><div class="kartu tumpuk-16"><h2>Data simulasi</h2>' +
-      ui.isianUang({ label: 'Setoran per bulan', nama: 'setoran', nilai: setoran, ketik: 'pensiun', bantuan: 'Usulan alokasi menyarankan 10% pendapatan untuk pensiun.' }) +
+      ui.isianUang({ label: 'Setoran per bulan', nama: 'setoran', nilai: setoran, ketik: 'pensiun', bantuan: 'Usulan alokasi menyarankan ' + H.formatPersen(PAR.alokasi.pos.filter(function (x) { return x.kunci === 'pensiun'; })[0].persen) + ' pendapatan untuk pensiun.' }) +
       '<div class="kisi-2">' +
         ui.isianAngka({ label: 'Usia sekarang', nama: 'usia', nilai: p.usia, akhiran: 'tahun', ketik: 'pensiun', placeholder: '22' }) +
         ui.isianAngka({ label: 'Usia pensiun', nama: 'usiaPensiun', nilai: p.usiaPensiun, akhiran: 'tahun', ketik: 'pensiun' }) +
@@ -848,10 +932,7 @@
       '<label class="kolom"><span>Perkiraan imbal hasil per tahun (opsional)</span><span class="isian-akhiran"><input class="isian" name="imbal" inputmode="decimal" maxlength="5" autocomplete="off" placeholder="0" value="' + (ps.imbal ? String(ps.imbal).replace('.', ',') : '') + '" data-ubah="pensiun" aria-describedby="bantuImbal"><b>%</b></span>' +
         '<span class="bantuan" id="bantuImbal">Kosongkan untuk menghitung total setoran saja. Imbal hasil investasi tidak pasti dan bisa naik atau turun.</span></label>' +
       '</div></form><div class="tumpuk-16">' + kartuDompet + '<div class="tumpuk-16" id="hasilPensiun">' + hasilPensiun(m) + '</div></div></div>';
-    return {
-      judul: 'Simulasi pensiun', kembali: '#/lainnya', nav: 'lainnya m-pensiun', html: html,
-      setelah: function (main) { if (q.setoran) simpanPensiun(main.querySelector('form[data-form="pensiun"]')); }
-    };
+    return { judul: 'Simulasi pensiun', kembali: '#/lainnya', nav: 'lainnya m-pensiun', html: html };
   };
 
   BP.saatKetik.pensiun = function (el) {
@@ -862,14 +943,20 @@
       if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/,/g, '').slice(0, 2);
       if (v !== el.value) el.value = v;
     }
-    var f = el.form;
-    var hasil = document.getElementById('hasilPensiun');
+    var f = el.form, m = bacaPensiun(f);
+    var hasil = document.getElementById('hasilPensiun'), setor = document.getElementById('setorPensiun');
     // Hitung ulang langsung saat mengetik, tanpa mengulang animasi grafik.
-    if (hasil) { hasil.classList.add('tanpa-anim'); hasil.innerHTML = hasilPensiun(bacaPensiun(f)); }
+    if (hasil) { hasil.classList.add('tanpa-anim'); hasil.innerHTML = hasilPensiun(m); }
+    if (setor) setor.setAttribute('href', hrefSetorPensiun(dompetPensiun(), m.setoran));
     clearTimeout(waktuSimpanPensiun);
     waktuSimpanPensiun = setTimeout(function () { simpanPensiun(f); }, 500);
   };
-  form.pensiun = function (f) { simpanPensiun(f); BP.toast('Simulasi tersimpan', 'centang'); };
+  form.pensiun = function (f) {
+    var salah = salahPensiun(bacaPensiun(f));
+    simpanPensiun(f);
+    if (salah) { BP.toast(salah); return false; }
+    BP.toast('Simulasi tersimpan', 'centang');
+  };
   form['pensiun-tautkan'] = function (f) {
     galat(f, '');
     var id = f.elements.dompet ? f.elements.dompet.value : '';
@@ -891,7 +978,9 @@
 
   hal.academy = function (q) {
     var semua = window.BP_ACADEMY || [], dibaca = d().academy.dibaca;
-    var tingkat = ['Dasar', 'Menengah', 'Lanjut'].indexOf(q.tingkat) >= 0 ? q.tingkat : '';
+    // Hanya tingkat yang sudah ada materinya yang ditawarkan sebagai saringan.
+    var adaTingkat = ['Dasar', 'Menengah', 'Lanjut'].filter(function (t) { return semua.some(function (a) { return a.tingkat === t; }); });
+    var tingkat = adaTingkat.indexOf(q.tingkat) >= 0 ? q.tingkat : '';
     var daftar = tingkat ? semua.filter(function (a) { return a.tingkat === tingkat; }) : semua;
     var selesai = semua.filter(function (a) { return dibaca.indexOf(a.id) >= 0; }).length;
     var bulat = '<div class="deret-cerita" role="list" aria-label="Kartu cerita">' + semua.map(function (a) {
@@ -902,20 +991,19 @@
     var html = '<div class="tumpuk-16 sempit">' + bulat +
       '<div class="kartu tumpuk-8"><span class="label redup">Progres belajar</span><strong>' + selesai + ' dari ' + semua.length + ' topik selesai</strong>' + ui.progres(semua.length ? selesai / semua.length : 0, '', 'Progres belajar') + '</div>' +
       '<p class="redup">Belajar lewat kartu cerita singkat: geser atau ketuk untuk lanjut, lalu jawab kuis kecil di akhir. Tiap topik juga punya versi artikel.</p>' +
-      '<nav class="tab" aria-label="Tingkat materi">' + [['', 'Semua'], ['Dasar', 'Dasar'], ['Menengah', 'Menengah'], ['Lanjut', 'Lanjut']].map(function (t) {
-        return '<a href="#/academy' + (t[0] ? '?tingkat=' + t[0] : '') + '"' + (t[0] === tingkat ? ' aria-current="page"' : '') + '>' + t[1] + '</a>';
+      '<nav class="segmen" aria-label="Tingkat materi">' + [''].concat(adaTingkat).map(function (t) {
+        return '<a href="#/academy' + (t ? '?tingkat=' + t : '') + '"' + (t === tingkat ? ' aria-current="page"' : '') + '>' + (t || 'Semua') + '</a>';
       }).join('') + '</nav>' +
-      (daftar.length ? daftar.map(function (a) {
+      daftar.map(function (a) {
         var sudah = dibaca.indexOf(a.id) >= 0, sk = skorKuis(a.id);
         return '<article class="kartu tumpuk-8"><div class="baris" style="gap:12px;align-items:flex-start">' +
           '<span class="ikon-kotak cerita-' + a.warna + '" style="color:#fff">' + ikon(a.cerita[0].ikon, 24) + '</span>' +
           '<div class="isi-penuh tumpuk-4"><div class="baris" style="gap:8px;flex-wrap:wrap">' + ui.pil(a.tingkat, 'netral') + '<span class="kecil redup">' + a.cerita.length + ' slide · kuis ' + a.kuis.length + ' soal</span>' +
           (sudah ? ui.pil(sk ? 'Selesai · skor ' + sk.benar + '/' + sk.total : 'Sudah dibaca') : '') + '</div>' +
           '<h2>' + esc(a.judul) + '</h2><p class="redup">' + esc(a.ringkas) + '</p></div></div>' +
-          '<div class="baris" style="gap:16px;flex-wrap:wrap"><a class="tombol tombol-primer tombol-kecil" href="#/academy/baca?id=' + a.id + '">' + ikon('kanan', 18) + (sudah ? 'Ulangi cerita' : 'Mulai cerita') + '</a>' +
+          '<div class="baris" style="gap:16px;flex-wrap:wrap"><a class="tombol tombol-primer tombol-kecil" href="#/academy/baca?id=' + a.id + '">' + ikon(sudah ? 'ulang' : 'putar', 18) + (sudah ? 'Ulangi cerita' : 'Mulai cerita') + '</a>' +
           '<a class="tautan kecil" href="#/academy/artikel?id=' + a.id + '">Baca versi artikel</a></div></article>';
-      }).join('') : '<div class="kartu">' + ui.kosong('buku', 'Materi tingkat lanjut sedang disiapkan', 'Sementara itu, pelajari topik tingkat dasar dan menengah.') + '</div>') +
-      '</div>';
+      }).join('') + '</div>';
     return { judul: 'Academy', kembali: '#/lainnya', nav: 'lainnya m-academy', html: html };
   };
 
@@ -1043,7 +1131,7 @@
     var html = '<div class="cerita-latar"><section class="cerita cerita-' + a.warna + '" id="cerita" aria-roledescription="kartu cerita" aria-label="' + esc(a.judul) + '">' +
       '<div class="cerita-kepala"><div class="cerita-progres" aria-hidden="true">' + new Array(n + 1).join('<span><i></i></span>') + '</div>' +
         '<div class="cerita-info"><span class="cerita-ikon" aria-hidden="true">' + ikon(a.cerita[0].ikon, 18) + '</span>' +
-        '<div class="isi-penuh"><strong>' + esc(a.judul) + '</strong><span>Academy · ' + esc(a.tingkat) + '</span></div>' +
+        '<div class="isi-penuh"><h1>' + esc(a.judul) + '</h1><span>Academy · ' + esc(a.tingkat) + '</span></div>' +
         '<a class="cerita-tutup" href="#/academy" data-aksi="cerita-tutup" aria-label="Tutup cerita" aria-keyshortcuts="Escape" title="Tutup (Esc)">' + ikon('tutup', 22) + '</a></div></div>' +
       '<div class="cerita-panggung" aria-live="polite"></div>' +
       '<div class="cerita-kaki"><button type="button" class="cerita-nav" data-aksi="cerita-mundur" aria-label="Slide sebelumnya">' + ikon('kiri', 22) + '</button>' +
@@ -1197,7 +1285,7 @@
     var a = t.a, next = t.semua[t.i + 1], sudah = d().academy.dibaca.indexOf(a.id) >= 0;
     var html = '<article class="artikel sempit"><div class="baris" style="gap:8px">' + ui.pil(a.tingkat, 'netral') + '<span class="kecil redup">' + a.menit + ' menit baca</span></div>' +
       '<h2>' + esc(a.judul) + '</h2>' +
-      '<a class="kartu kartu-tautan baris" href="#/academy/baca?id=' + a.id + '"><span class="ikon-kotak cerita-' + a.warna + '" style="color:#fff">' + ikon('kanan', 22) + '</span><span class="isi-penuh tumpuk-4"><strong>Lebih suka versi singkat?</strong><span class="kecil redup">' + a.cerita.length + ' kartu cerita dan kuis ' + a.kuis.length + ' soal</span></span></a>' +
+      '<a class="kartu kartu-tautan baris" href="#/academy/baca?id=' + a.id + '"><span class="ikon-kotak cerita-' + a.warna + '" style="color:#fff">' + ikon('putar', 22) + '</span><span class="isi-penuh tumpuk-4"><strong>Lebih suka versi singkat?</strong><span class="kecil redup">' + a.cerita.length + ' kartu cerita dan kuis ' + a.kuis.length + ' soal</span></span></a>' +
       '<p>' + esc(a.pembuka) + '</p>' +
       a.bagian.map(function (b) { return '<h3>' + esc(b[0]) + '</h3><p>' + esc(b[1]) + '</p>'; }).join('') +
       '<div class="kartu tumpuk" style="margin-top:8px"><h3 style="margin:0">Yang perlu diingat</h3>' + a.ingat.map(function (x) {
@@ -1222,13 +1310,17 @@
   function piutangBill(b) {
     return b.teman.reduce(function (a, t) { return a + (t.lunas ? 0 : t.bagian); }, 0);
   }
+  // Bagianmu dicatat sebagai pengeluaran, kecuali bila Rp0 atau catatannya sudah dihapus dari Riwayat.
+  function ketBagianku(b) {
+    return b.trxId ? 'Dicatat sebagai pengeluaran' : b.bagianSaya > 0 ? 'Catatan pengeluarannya sudah dihapus' : 'Kamu tidak ikut membayar';
+  }
 
   hal['split-bill'] = function () {
     var daftar = d().splitBill.slice().sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : 0; });
     var piutang = 0, belum = 0;
-    daftar.forEach(function (b) { b.teman.forEach(function (t) { if (!t.lunas) { piutang += t.bagian; belum++; } }); });
+    daftar.forEach(function (b) { b.teman.forEach(function (t) { if (!t.lunas && t.bagian > 0) { piutang += t.bagian; belum++; } }); });
     var html = '<div class="tumpuk-16 sempit">' +
-      '<div class="kartu tumpuk-4"><span class="label redup">Piutang dari teman</span><strong class="besar angka">' + rp(piutang) + '</strong><span class="kecil redup">' + (belum ? belum + ' bagian belum lunas' : 'Semua sudah lunas') + '</span></div>' +
+      '<div class="kartu tumpuk-4"><span class="label redup">Piutang dari teman</span>' + ui.besar(rp(piutang)) + '<span class="kecil redup">' + (belum ? belum + ' bagian belum lunas' : 'Semua sudah lunas') + '</span></div>' +
       '<a class="tombol tombol-primer tombol-penuh" href="#/split-bill/baru">' + ikon('tambah', 20) + 'Buat split bill</a>' +
       (daftar.length ? '<div class="kartu-daftar">' + daftar.map(function (b) {
         var sisa = piutangBill(b);
@@ -1255,9 +1347,9 @@
     var kini = BP.hariIni();
     var html = '<form class="tumpuk-16 sempit" data-form="split-baru" novalidate>' +
       '<label class="kolom"><span>Nama tagihan</span><input class="isian" name="judul" maxlength="60" placeholder="Contoh: Makan bersama"></label>' +
-      '<div class="kisi-2"><label class="kolom"><span>Tanggal</span><input class="isian" type="date" name="tanggal" value="' + kini + '"></label>' +
-        '<label class="kolom"><span>Kategori bagianmu</span><select class="isian" name="kategori">' + BP.opsiKategori('keluar', 'Makanan') + '</select></label></div>' +
-      ui.pilihDompet({ nama: 'dompet', label: 'Bagianmu dibayar dari', terpilih: BP.dompetPilihan() }) +
+      '<div class="kisi-2">' + ui.isianTanggal({ label: 'Tanggal', nama: 'tanggal', nilai: kini }) +
+        ui.isianKategori({ label: 'Kategori bagianmu', nama: 'kategori', jenis: 'keluar', nilai: 'Makanan', judul: 'Kategori bagianmu' }) + '</div>' +
+      ui.pilihDompet({ nama: 'dompet', label: 'Dibayar dari', terpilih: BP.dompetPilihan() }) +
       '<fieldset class="kartu tumpuk"><legend class="sr">Rincian dari struk</legend><h2 style="font-size:15px" aria-hidden="true">Rincian dari struk</h2>' +
         ui.isianUang({ label: 'Subtotal', nama: 'subtotal', ketik: 'split', wajib: true }) +
         '<div class="kisi-2">' + ui.isianUang({ label: 'Pajak', nama: 'pajak', ketik: 'split' }) + ui.isianUang({ label: 'Biaya layanan', nama: 'layanan', ketik: 'split' }) + '</div>' +
@@ -1365,7 +1457,7 @@
     }
     d().splitBill.push(b);
     BP.simpan();
-    BP.toast('Split bill tersimpan. Bagianmu ' + rp(b.bagianSaya) + ' dicatat sebagai pengeluaran.', 'centang');
+    BP.toast(b.trxId ? 'Split bill tersimpan. Bagianmu ' + rp(b.bagianSaya) + ' dicatat sebagai pengeluaran.' : 'Split bill tersimpan', 'centang');
     BP.ganti('#/split-bill/detail?id=' + encodeURIComponent(b.id));
   };
 
@@ -1373,21 +1465,25 @@
     var b = d().splitBill.filter(function (x) { return x.id === q.id; })[0];
     if (!b) return ui.tidakDitemukan('Split bill tidak ditemukan', 'Mungkin sudah dihapus.', '#/split-bill', 'Ke Split bill', 'lainnya m-split');
     var dibayar = b.teman.reduce(function (a, t) { return a + (t.lunas ? t.bagian : 0); }, 0);
-    var sisa = piutangBill(b), n = b.teman.length + 1;
+    var sisa = piutangBill(b), n = b.teman.length + 1, tx = BP.cariTrx(b.trxId);
     var html = '<div class="tumpuk-16 sempit">' +
-      '<div class="kartu tumpuk-8"><span class="label redup">Total tagihan · ' + H.formatTanggal(b.tanggal, 'sedang') + '</span><strong class="besar angka">' + rp(b.total) + '</strong>' +
+      '<div class="kartu tumpuk-8"><span class="label redup">Total tagihan · ' + H.formatTanggal(b.tanggal, 'sedang') + '</span>' + ui.besar(rp(b.total)) +
         '<span class="kecil redup">' + (b.cara === 'rata' ? rp(H.bagiRata(b.total, n).perOrang) + ' per orang · ' : '') + n + ' orang · ' + (b.cara === 'rata' ? 'Bagi rata' : 'Atur per orang') + '</span>' +
         '<div class="kisi-2" style="margin-top:8px"><div class="tumpuk-4"><span class="label redup">Sudah dibayar teman</span><strong class="angka primer">' + rp(dibayar) + '</strong></div>' +
         '<div class="tumpuk-4"><span class="label redup">Piutang tersisa</span><strong class="angka emas">' + rp(sisa) + '</strong></div></div></div>' +
-      '<h2 class="judul-kecil">Pembagian</h2><div class="kartu-daftar">' +
-        '<div class="baris-teman"><span class="ikon-bulat avatar-kecil" aria-hidden="true">' + esc((d().profil.nama || 'K').charAt(0).toUpperCase()) + '</span><div class="teks"><strong>Kamu</strong><span class="ket">Bagianmu, dicatat sebagai pengeluaran</span></div>' +
-          '<div class="tumpuk-4 kanan"><strong class="angka">' + rp(b.bagianSaya) + '</strong>' + ui.pil('Pengeluaran', 'netral') + '</div></div>' +
+      '<section class="tumpuk-8"><div class="judul-bagian"><h2>Pembagian</h2></div><div class="kartu-daftar">' +
+        '<div class="baris-teman"><span class="ikon-bulat avatar-kecil" aria-hidden="true">' + esc((d().profil.nama || 'K').charAt(0).toUpperCase()) + '</span><div class="teks"><strong>Kamu</strong><span class="ket">' + ketBagianku(b) + '</span></div>' +
+          '<strong class="angka">' + rp(b.bagianSaya) + '</strong></div>' +
         b.teman.map(function (t) {
+          if (!t.bagian) {
+            return '<div class="baris-teman"><span class="ikon-bulat avatar-kecil netral" aria-hidden="true">' + esc(t.nama.charAt(0).toUpperCase()) + '</span>' +
+              '<div class="teks"><strong>' + esc(t.nama) + '</strong><span class="ket">Tidak ikut membayar</span></div><strong class="angka">' + rp(0) + '</strong></div>';
+          }
           return '<div class="baris-teman"><span class="ikon-bulat avatar-kecil ' + (t.lunas ? '' : 'emas') + '" aria-hidden="true">' + esc(t.nama.charAt(0).toUpperCase()) + '</span>' +
             '<div class="teks"><strong>' + esc(t.nama) + '</strong><span class="ket">' + (t.lunas ? 'Lunas' + (t.tanggalLunas ? ' ' + H.formatTanggal(t.tanggalLunas, 'pendek') : '') : 'Belum membayar') + ' · <span class="angka">' + rp(t.bagian) + '</span></span></div>' +
             '<button type="button" class="tombol tombol-kecil ' + (t.lunas ? 'tombol-garis' : 'tombol-primer') + '" data-aksi="lunas" data-bill="' + esc(b.id) + '" data-id="' + esc(t.id) + '" aria-label="' + (t.lunas ? 'Batalkan lunas ' : 'Tandai lunas ') + esc(t.nama) + '">' + (t.lunas ? 'Batalkan' : 'Tandai lunas') + '</button></div>';
-        }).join('') + '</div>' +
-      ui.kotakInfo(b.trxId ? 'Bagianmu sudah masuk catatan pengeluaran (' + esc(b.kategori) + '). Bagian teman tercatat sebagai piutang sampai ditandai lunas.' : 'Bagian teman tercatat sebagai piutang sampai ditandai lunas.') +
+        }).join('') + '</div></section>' +
+      ui.kotakInfo((tx ? 'Bagianmu sudah masuk <a href="#/catat?id=' + encodeURIComponent(tx.id) + '">catatan pengeluaran</a> (' + esc(tx.kategori) + (tx.nominal !== b.bagianSaya ? ', diubah menjadi ' + rp(tx.nominal) : '') + '). ' : '') + 'Bagian teman tercatat sebagai piutang sampai ditandai lunas.') +
       '<button type="button" class="tombol tombol-garis tombol-penuh" data-aksi="bagikan-split" data-id="' + esc(b.id) + '">' + ikon('unggah', 18) + 'Bagikan rincian ke teman</button>' +
       '<p class="kecil redup tengah">Premium: status lunas tersinkron otomatis.</p>' +
       '<button type="button" class="tombol tombol-bahaya tombol-penuh" data-aksi="hapus-split" data-id="' + esc(b.id) + '">' + ikon('sampah', 18) + 'Hapus split bill</button></div>';
@@ -1450,18 +1546,19 @@
   /* ================= E-03 · Tabungan bersama (Premium) ================= */
 
   hal['tabungan-bersama'] = function () {
-    var anggota = [['Kamu', 'Setoran terakhir 25 Des', 1500000], ['Teman A', 'Setoran terakhir 20 Des', 1000000], ['Teman B', 'Setoran terakhir 18 Des', 1000000], ['Teman C', 'Setoran terakhir 10 Des', 500000]];
+    // Tanggal contoh dihitung mundur dari hari ini, supaya tidak pernah tertulis tanggal yang belum terjadi.
+    var anggota = [['Kamu', 'K', 2, 1500000], ['Teman A', 'A', 5, 1000000], ['Teman B', 'B', 9, 1000000], ['Teman C', 'C', 16, 500000]];
     var html = '<div class="tumpuk-16 sempit">' +
       ui.kotakInfo('Tabungan bersama adalah fitur Premium. Di versi prototipe ini, layar di bawah hanya contoh tampilan.', 'emas', 'mahkota') +
       '<div class="kartu tumpuk-8 contoh-tampilan" aria-label="Contoh tampilan tabungan bersama">' +
         '<div class="baris-antara"><strong>Liburan Kelompok 6</strong>' + ui.pil('Premium', 'emas') + '</div>' +
         '<span class="kecil redup">4 anggota · target ' + rp(10000000) + '</span>' +
-        '<strong class="besar angka">' + rp(4000000) + '</strong><span class="kecil redup">terkumpul dari setoran semua anggota</span>' +
+        ui.besar(rp(4000000)) + '<span class="kecil redup">terkumpul dari setoran semua anggota</span>' +
         ui.progres(0.4, '', 'Contoh progres 40%') +
         '<div class="baris-antara kecil"><span>40% dari target</span><span class="redup">Kurang ' + rp(6000000) + '</span></div></div>' +
-      '<h2 class="judul-kecil">Kontribusi anggota (contoh)</h2><div class="kartu-daftar">' + anggota.map(function (a) {
-        return '<div class="baris-teman"><span class="ikon-bulat avatar-kecil" aria-hidden="true">' + a[0].charAt(0) + '</span><div class="teks"><strong>' + a[0] + '</strong><span class="ket">' + a[1] + '</span></div><strong class="angka">' + rp(a[2]) + '</strong></div>';
-      }).join('') + '</div>' +
+      '<section class="tumpuk-8"><div class="judul-bagian"><h2>Kontribusi anggota</h2><span class="kecil redup">Contoh</span></div><div class="kartu-daftar">' + anggota.map(function (a) {
+        return '<div class="baris-teman"><span class="ikon-bulat avatar-kecil" aria-hidden="true">' + a[1] + '</span><div class="teks"><strong>' + a[0] + '</strong><span class="ket">Setoran terakhir ' + H.formatTanggal(H.tambahHari(BP.hariIni(), -a[2]), 'pendek') + '</span></div><strong class="angka">' + rp(a[3]) + '</strong></div>';
+      }).join('') + '</div></section>' +
       '<p class="kecil redup">Tiap anggota mencatat setorannya sendiri; dana tetap di rekening masing-masing. Anggota yang diundang juga perlu berlangganan Premium.</p>' +
       '<a class="tombol tombol-emas tombol-penuh" href="#/premium">' + ikon('mahkota', 20) + 'Lihat Budget+ Premium</a></div>';
     return { judul: 'Tabungan bersama', kembali: '#/lainnya', nav: 'lainnya', html: html };

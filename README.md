@@ -48,8 +48,11 @@ Setelah terbuka di Chrome HP, pilih menu ⋮ lalu *Tambahkan ke layar utama*. Bu
 ## Cara pakai singkat
 
 - **Pindah tab dengan geser.** Di HP, geser jari ke kiri atau ke kanan untuk pindah antara Beranda, Catat, Budget, Zakat, dan Lainnya. Di komputer, pakai menu samping.
-- **Memasukkan angka.** Di HP, nominal diketik lewat papan angka Budget+ (keyboard bawaan tidak muncul agar layar tidak tertutup). Tekan lama tombol hapus untuk mengosongkan. Di komputer, langsung ketik angka; titik ribuan muncul sendiri dan Enter menyimpan.
+- **Memasukkan angka.** Di HP, nominal diketik lewat papan angka Budget+ (keyboard bawaan tidak muncul agar layar tidak tertutup). Tekan lama tombol hapus untuk mengosongkan. Di komputer, langsung ketik angka; titik ribuan muncul sendiri dan Enter menyimpan. Nominal juga bisa ditempel dari aplikasi lain, misalnya `Rp50.000,00` atau `1,5 jt`.
+- **Memilih kategori, tanggal, dan bulan.** Ketuk isiannya untuk membuka lembar berisi kategori bergambar atau kalender (tanggal Masehi dengan bulan Hijriah di atasnya). Geser kalender ke samping untuk ganti bulan, atau ketuk nama bulannya untuk melompat ke bulan dan tahun lain. Di komputer bisa memakai tombol panah, Page Up, Page Down, dan Enter.
 - **Isian Catat tidak hilang.** Bila sedang mengisi Catat lalu menggeser ke tab lain, isianmu tetap ada saat kembali (sampai halaman dimuat ulang).
+- **Mencari catatan.** Kolom cari di Riwayat mengenali catatan, kategori, dompet, nominal, dan tanggal (misalnya `5 juni`). Kolom ini muncul bila bulan itu punya lebih dari enam catatan.
+- **Zakat yang dibayar bertahap.** Pembayaran sebagian tetap dicatat dan sisanya tertulis sebagai *Masih kurang*. Zakat yang dibayar sekaligus setahun menutup bulan-bulan di tahun itu, jadi tidak ditagih dua kali.
 - **Mode terang dan gelap.** Tombol bulan-matahari di Beranda atau di menu samping. Pilihan lain ada di *Pengaturan → Tampilan*, termasuk mengikuti tema perangkat.
 - **Academy.** Ketuk cincin cerita. Geser atau ketuk sisi kanan untuk lanjut, sisi kiri untuk mundur. Tiap topik diakhiri kuis dua soal. Untuk keluar kapan saja: ketuk X di pojok kanan atas, geser kartu ke bawah, atau tekan tombol kembali di HP. Di komputer bisa pakai tombol panah, Esc, atau klik area gelap di luar kartu.
 - **Tombol kembali.** Tombol kembali di HP dan panah kiri di atas halaman selalu menuju tempat yang sama.
@@ -70,10 +73,12 @@ Setelah terbuka di Chrome HP, pilih menu ⋮ lalu *Tambahkan ke layar utama*. Bu
 
 - Catatan disimpan di `localStorage` browser dengan kunci `budgetplus.data.v1`. Tidak ada yang dikirim ke server.
 - Data bisa hilang bila data browser dihapus. Cadangkan lewat *Pengaturan → Cadangkan data* (berkas `.json`), lalu pulihkan lewat *Pulihkan dari cadangan*.
+- Bila penyimpanan browser penuh, Budget+ memberi tahu bahwa perubahan terakhir belum tersimpan dan menawarkan cadangan. Data yang rusak tidak langsung dihapus: salinannya disimpan dan bisa diunduh dari Beranda atau Pengaturan.
 - Data di Chrome komputer dan Chrome HP terpisah. Untuk memindahkan, cadangkan di satu perangkat lalu pulihkan di perangkat lain.
 
 ## Gerak dan transisi
 
+- Saat pertama kali dibuka, logo Hilal Alokasi tersusun dari empat pos alokasi (sekitar 2 detik, sekali per sesi, ketuk untuk melewati). Animasi ini tidak muncul lagi setelah profil dibuat.
 - Ganti tema memakai lingkaran yang melebar dari tombol yang ditekan (View Transitions API di Chrome). Browser lain mendapat peralihan warna halus.
 - Pindah layar memakai geser atau pudar 240 sampai 300 ms. Donat alokasi tergambar berurutan, bilah progres terisi dari kiri, dan saldo naik dari nol sekali saat aplikasi dibuka.
 - Umpan balik tekan (tombol sedikit mengecil), pil aktif di navigasi bawah, toast dengan ikon, dan dialog berbentuk lembar bawah di HP terinspirasi prinsip gerak Gojek (Asphalt: *candid, contextual, witty*). Durasi dan kurvanya ditentukan sendiri karena Gojek tidak mempublikasikan angkanya.
@@ -91,17 +96,18 @@ js/hitung.js          rumus (zakat, alokasi, dana darurat, pensiun, split bill)
 js/ikon.js            ikon garis
 js/academy.js         isi Academy: kartu cerita, kuis, dan versi artikel
 js/app.js             inti: data, navigasi, tema, gestur geser, dialog
+js/pemilih.js         lembar pilihan kategori, tanggal, dan bulan
 js/halaman-1.js       layar A dan B (onboarding, Beranda, Catat, Riwayat, Pengaturan)
 js/halaman-2.js       layar C, D, E (Budget, Zakat, Pensiun, Academy, Split bill)
 js/dompet.js          layar F (Dompet, Pindah, Tujuan, kelola dompet dan tujuan)
 fonts/                Plus Jakarta Sans (lisensi OFL)
-ikon/                 ikon aplikasi
-uji/uji-hitung.js     82 uji rumus
+ikon/                 logo Hilal Alokasi dan ikon aplikasi (satu gambar untuk semua tempat)
+uji/uji-hitung.js     113 uji rumus
 ```
 
 ## Mengubah angka acuan
 
-Nisab, tarif zakat, zakat fitrah per jiwa, ambang OJK, persentase alokasi, dan tanggal Hijriah ada di `js/parameter.js` lengkap dengan sumbernya. Ubah di sana saja, lalu jalankan uji rumus:
+Nisab, tarif zakat, zakat fitrah per jiwa, ambang OJK, persentase alokasi, dan tanggal Hijriah ada di `js/parameter.js` lengkap dengan sumbernya. Ubah di sana saja. Saat nisab baru terbit, pindahkan angka lamanya ke daftar `nisabLama` supaya bulan dan haul yang sudah lewat tetap dihitung dengan nisab yang berlaku waktu itu. Sesudah itu jalankan uji rumus:
 
 ```
 node uji/uji-hitung.js
