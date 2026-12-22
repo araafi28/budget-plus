@@ -838,11 +838,8 @@
     var html = '<form class="tumpuk-16 sempit" data-form="tujuan" novalidate>' + (g ? '<input type="hidden" name="idTujuan" value="' + esc(g.id) + '">' : '') +
       '<label class="kolom"><span>Nama tujuan</span><input class="isian" name="nama" maxlength="40" autocomplete="off" placeholder="Contoh: Motor, Liburan, Laptop kuliah" value="' + esc(g ? g.nama : '') + '" data-ubah="hitung-tujuan"></label>' +
       ui.isianUang({ label: 'Target dana', nama: 'target', nilai: g ? g.target : 0, ketik: 'hitung-tujuan', wajib: true }) +
-      '<label class="kolom"><span>Disimpan di dompet</span><select class="isian" name="simpan" data-ganti="hitung-tujuan" aria-describedby="bantuSimpan">' +
-        '<option value="' + BARU + '"' + (pilih === BARU ? ' selected' : '') + '>Dompet baru di luar buku kas</option>' +
-        L.map(function (w) {
-          return '<option value="' + esc(w.id) + '"' + (w.id === pilih ? ' selected' : '') + '>' + esc(w.nama + ' · ' + rp(saldo[w.id] || 0) + (w.bukuKas ? ' · di buku kas' : '')) + '</option>';
-        }).join('') + '</select><span class="bantuan" id="bantuSimpan"></span></label>' +
+      ui.pilihDompet({ nama: 'simpan', label: 'Disimpan di dompet', labelDiAtas: true, judul: 'Simpan di dompet mana?', terpilih: pilih, ganti: 'hitung-tujuan', saldo: saldo, daftar: L, luarDulu: true, bantuan: 'bantuSimpan',
+        baru: { nilai: BARU, nama: 'Dompet baru', ket: 'Dibuat di luar buku kas saat tujuan ini disimpan' } }) +
       '<div id="kolomTerkumpul"' + (pilih === BARU ? '' : ' hidden') + '>' + ui.isianUang({ label: 'Sudah terkumpul (opsional)', nama: 'terkumpul', ketik: 'hitung-tujuan', bantuan: 'Uang yang sudah kamu sisihkan untuk tujuan ini. Jadi saldo awal dompet barunya.' }) + '</div>' +
       '<fieldset class="tumpuk-8"><legend class="label-kolom">Hitung dari</legend><div class="segmen" role="radiogroup" aria-label="Hitung dari">' +
         ui.radioSegmen('mode', [['setoran', 'Setoran per bulan'], ['tanggal', 'Tanggal tercapai']], mode, 'hitung-tujuan') + '</div></fieldset>' +

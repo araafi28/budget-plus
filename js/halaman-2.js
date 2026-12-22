@@ -303,13 +303,10 @@
         '<a class="tombol tombol-garis" href="#/dana-darurat/setoran?jenis=tarik">' + ikon('kurang', 18) + 'Tarik</a></div></div>';
       // Belum ditautkan: tawarkan dompet di luar buku kas yang belum dipakai pensiun atau tujuan lain.
       var calon = BP.dompetAktif().filter(function (x) { return !x.bukuKas && x.id !== dt.pensiun.dompetId && !BP.tujuanDompet(x.id); });
-      var saldoW = BP.saldoDompet();
       kiri += '<form class="kartu tumpuk-8" data-form="dd-tautkan" novalidate><h2>Simpan di dompet</h2>' +
         '<p class="kecil redup">Tautkan dana darurat ke dompetnya, misalnya tabungan syariah yang terpisah dari rekening harian. Saldo dompet itu langsung jadi jumlah terkumpul, dan setor atau tarik dicatat sebagai pindah.</p>' +
         (calon.length
-          ? '<label class="kolom"><span>Dompet di luar buku kas</span><select class="isian" name="dompet">' + calon.map(function (x) {
-              return '<option value="' + esc(x.id) + '">' + esc(x.nama + ' · ' + rp(saldoW[x.id] || 0)) + '</option>';
-            }).join('') + '</select></label><p class="galat" role="alert"></p>' +
+          ? ui.pilihDompet({ nama: 'dompet', label: 'Dompet penyimpanan', labelDiAtas: true, judul: 'Simpan di dompet mana?', daftar: calon }) + '<p class="galat" role="alert"></p>' +
             '<div class="aksi-dua"><button class="tombol tombol-lembut" type="submit">Tautkan</button><a class="tombol tombol-garis" href="#/dompet/tambah?pakai=dana-darurat">Buat dompet baru</a></div>'
           : '<a class="tombol tombol-lembut tombol-penuh" href="#/dompet/tambah?pakai=dana-darurat">' + ikon('tambah', 18) + 'Buat dompet dana darurat</a>') +
         (lama > 0 ? '<p class="kecil redup">Dompet baru memakai catatan setoran di sini (' + rp(lama) + ') sebagai saldo awalnya.</p>' : '') +
@@ -834,13 +831,10 @@
         '<a class="tombol tombol-garis" href="#/dompet/detail?id=' + encodeURIComponent(wP.id) + '">Lihat dompet</a></div></div>';
     } else {
       var calon = BP.dompetAktif().filter(function (x) { return !x.bukuKas && x.id !== d().danaDarurat.dompetId && !BP.tujuanDompet(x.id); });
-      var saldoW = BP.saldoDompet();
       kartuDompet = '<form class="kartu tumpuk-8" data-form="pensiun-tautkan" novalidate><h2>Simpan di dompet</h2>' +
         '<p class="kecil redup">Tautkan dompet di luar buku kas tempat dana pensiunmu disimpan. Saldonya jadi dana awal simulasi dan progres di halaman Tujuan.</p>' +
         (calon.length
-          ? '<label class="kolom"><span>Dompet di luar buku kas</span><select class="isian" name="dompet">' + calon.map(function (x) {
-              return '<option value="' + esc(x.id) + '">' + esc(x.nama + ' · ' + rp(saldoW[x.id] || 0)) + '</option>';
-            }).join('') + '</select></label><p class="galat" role="alert"></p>' +
+          ? ui.pilihDompet({ nama: 'dompet', label: 'Dompet penyimpanan', labelDiAtas: true, judul: 'Simpan di dompet mana?', daftar: calon }) + '<p class="galat" role="alert"></p>' +
             '<div class="aksi-dua"><button class="tombol tombol-lembut" type="submit">Tautkan</button><a class="tombol tombol-garis" href="#/dompet/tambah?pakai=pensiun">Buat dompet baru</a></div>'
           : '<a class="tombol tombol-lembut tombol-penuh" href="#/dompet/tambah?pakai=pensiun">' + ikon('tambah', 18) + 'Buat dompet pensiun</a>') + '</form>';
     }

@@ -980,54 +980,101 @@
     return x.jenis === 'pindah' ? ui.barisPindah(x.data, opsi) : ui.barisPenyesuaian(x.data, opsi);
   };
 
-  // Pemilih dompet: kartu bergambar dengan <select> asli transparan di atasnya, jadi di HP terbuka pemilih bawaan
-  // (tombol kembali HP menutup pemilih itu sendiri). o: { nama, label, terpilih, kecuali, ganti, saldo, ringkas, bolehDihapus }
+  // Pemilih dompet: kartu bergambar. Mengetuknya membuka lembar berisi kartu dompet (BP.aksi['pilih-dompet']).
+  // Nilainya disimpan di <select> tersembunyi, jadi formulir membaca dan mengubahnya seperti isian biasa.
+  // o: { nama, label, labelDiAtas, judul, terpilih, ganti, saldo, ringkas, bolehDihapus, daftar, luarDulu, baru, bantuan }
   // Biasa (F-07): nama dompet, "label · di buku kas", saldo di kanan.
   // Ringkas (F-06, Catat): satu baris setinggi kolom tanggal: label, nama, saldo.
+  // labelDiAtas: label tampil di atas kartu seperti isian lain di formulirnya.
+  // judul: judul lembarnya (kosong = label + "dompet mana?").
+  // daftar: hanya dompet ini yang ditawarkan (kosong = semua dompet aktif). luarDulu: dompet di luar buku kas di atas.
+  // baru: { nilai, nama, ket } pilihan membuat dompet baru di luar buku kas. bantuan: id teks penjelas.
   // Dompet di luar buku kas: bingkai garis putus-putus. Dompet yang dipakai catatan lama tetap muncul walau diarsipkan.
   function opsiDompet(o) {
+    if (o.daftar) return o.daftar;
     var daftar = BP.dompetAktif(), w0 = BP.cariDompet(o.terpilih);
     if (w0 && w0.arsip && !w0.dihapus) daftar = daftar.concat([w0]);
-    return daftar.filter(function (w) { return w.id !== o.kecuali || w.id === o.terpilih; });
+    return daftar;
   }
-  function sisiDompet(w) {
-    if (!w) return '';
-    if (w.dihapus) return ' · sudah dihapus';
-    return (w.bukuKas ? ' · di buku kas' : ' · di luar buku kas') + (w.arsip ? ' · diarsipkan' : '');
+  // awal: true bila teksnya berdiri sendiri, false bila menyambung label di kartu ("Dari · di buku kas").
+  function sisiDompet(w, baru, awal) {
+    var s = !w ? (baru ? 'di luar buku kas' : '') : w.dihapus ? 'sudah dihapus'
+      : (w.bukuKas ? 'di buku kas' : 'di luar buku kas') + (w.arsip ? ' · diarsipkan' : '');
+    return !s ? '' : awal ? s.charAt(0).toUpperCase() + s.slice(1) : ' · ' + s;
   }
-  function namaPilihan(w) { return w ? (w.dihapus ? 'Dompet dihapus' : w.nama) : 'Belum ada dompet'; }
+  function namaPilihan(w, baru) { return w ? (w.dihapus ? 'Dompet dihapus' : w.nama) : baru || 'Belum ada dompet'; }
   function saldoPilihan(w, saldo) { return w && !w.dihapus ? H.formatRupiah((saldo || BP.saldoDompet())[w.id] || 0) : ''; }
+  function ikonPilihan(w, baru, ukuran) {
+    return !w && baru ? '<span class="ikon-dompet dw-hijau" aria-hidden="true">' + ikon('tambah', ukuran || 20) + '</span>' : ui.ikonDompet(w, ukuran);
+  }
   ui.pilihDompet = function (o) {
-    var saldo = o.saldo || BP.saldoDompet();
-    var daftar = opsiDompet(o);
+    var daftar = opsiDompet(o), baru = o.baru || null;
     var w = BP.cariDompet(o.terpilih);
-    if (!w || (w.dihapus && !o.bolehDihapus)) w = daftar[0] || null;
+    if (!w || (w.dihapus && !o.bolehDihapus)) w = baru ? null : daftar[0] || null;
+    var pakaiBaru = !w && baru ? baru.nama : '';
     var id = 'pilih-' + o.nama;
     var opsi = daftar.map(function (x) {
-      return '<option value="' + esc(x.id) + '"' + (w && x.id === w.id ? ' selected' : '') + '>' +
-        esc(x.nama + ' · ' + H.formatRupiah(saldo[x.id] || 0) + (x.bukuKas ? '' : ' · di luar buku kas') + (x.arsip ? ' (diarsipkan)' : '')) + '</option>';
+      return '<option value="' + esc(x.id) + '"' + (w && x.id === w.id ? ' selected' : '') + '>' + esc(x.nama) + '</option>';
     }).join('');
     if (w && w.dihapus) opsi = '<option value="' + esc(w.id) + '" selected>Dompet dihapus</option>' + opsi;
+    if (baru) opsi = '<option value="' + esc(baru.nilai) + '" data-baru data-ket="' + esc(baru.ket || '') + '"' + (w ? '' : ' selected') + '>' + esc(baru.nama) + '</option>' + opsi;
     var label = '<span class="label" id="' + id + '-label">' + esc(o.label) + '</span>';
+    var nama = '<strong class="nama" id="' + id + '-nama">' + esc(namaPilihan(w, pakaiBaru)) + '</strong>';
     var isi = o.ringkas
-      ? ui.ikonDompet(w, 16) + label + '<strong class="nama">' + esc(namaPilihan(w)) + '</strong>'
-      : ui.ikonDompet(w) + '<span class="teks"><strong class="nama">' + esc(namaPilihan(w)) + '</strong><span class="ket">' + label + '<span class="ket-sisi">' + esc(sisiDompet(w)) + '</span></span></span>';
-    return '<div class="pilih-dompet' + (o.ringkas ? ' ringkas' : '') + (w && !w.bukuKas ? ' luar' : '') + '" data-pilih-dompet>' + isi +
-      '<span class="saldo angka">' + saldoPilihan(w, saldo) + '</span>' + ikon('bawah', 18) +
-      '<select class="pilih-asli" name="' + o.nama + '" id="' + id + '" aria-labelledby="' + id + '-label"' + (o.ganti ? ' data-ganti="' + o.ganti + '"' : '') + '>' + opsi + '</select></div>';
+      ? ikonPilihan(w, pakaiBaru, 16) + label + nama
+      : ikonPilihan(w, pakaiBaru) + '<span class="teks">' + nama + '<span class="ket">' + (o.labelDiAtas ? '' : label) + '<span class="ket-sisi">' + esc(sisiDompet(w, pakaiBaru, o.labelDiAtas)) + '</span></span></span>';
+    return (o.labelDiAtas ? '<div class="kolom">' + label : '') + '<div class="pilih-dompet' + (o.ringkas ? ' ringkas' : '') + ((w ? !w.bukuKas : pakaiBaru) ? ' luar' : '') + '" data-pilih-dompet>' + isi +
+      '<span class="saldo angka" id="' + id + '-saldo">' + saldoPilihan(w, o.saldo) + '</span>' + ikon('bawah', 18) +
+      '<select class="pilih-asli" name="' + o.nama + '" id="' + id + '" tabindex="-1" aria-hidden="true"' + (o.luarDulu ? ' data-luar-dulu' : '') + (o.ganti ? ' data-ganti="' + o.ganti + '"' : '') + '>' + opsi + '</select>' +
+      '<button type="button" class="pilih-tombol" data-aksi="pilih-dompet" data-untuk="' + id + '"' + (o.judul ? ' data-judul="' + esc(o.judul) + '"' : '') + ' aria-haspopup="dialog" aria-labelledby="' + id + '-label ' + id + '-nama ' + id + '-saldo"' + (o.bantuan ? ' aria-describedby="' + o.bantuan + '"' : '') + '></button></div>' +
+      (o.labelDiAtas ? (o.bantuan ? '<span class="bantuan" id="' + o.bantuan + '"></span>' : '') + '</div>' : '');
   };
   // Menyegarkan tampilan kartu setelah pilihan <select> berubah.
   BP.segarkanPilihDompet = function (sel) {
     var wadah = sel.closest && sel.closest('[data-pilih-dompet]');
     if (!wadah) return;
-    var w = BP.cariDompet(sel.value);
+    var w = BP.cariDompet(sel.value), op = sel.options[sel.selectedIndex];
+    var baru = !w && op && op.hasAttribute('data-baru') ? op.textContent : '';
     var ik = wadah.querySelector('.ikon-dompet');
-    if (ik) ik.outerHTML = ui.ikonDompet(w, wadah.classList.contains('ringkas') ? 16 : 20);
+    if (ik) ik.outerHTML = ikonPilihan(w, baru, wadah.classList.contains('ringkas') ? 16 : 20);
     var nama = wadah.querySelector('.nama'), sisi = wadah.querySelector('.ket-sisi'), s = wadah.querySelector('.saldo');
-    if (nama) nama.textContent = namaPilihan(w);
-    if (sisi) sisi.textContent = sisiDompet(w);
+    if (nama) nama.textContent = namaPilihan(w, baru);
+    if (sisi) sisi.textContent = sisiDompet(w, baru, !wadah.querySelector('.label'));
     if (s) s.textContent = saldoPilihan(w);
-    wadah.classList.toggle('luar', !!(w && !w.bukuKas));
+    wadah.classList.toggle('luar', !!(w ? !w.bukuKas : baru));
+  };
+
+  // Isi lembar pilih dompet, dibaca dari pilihan <select>-nya: kartu berwarna sesuai dompetnya, dikelompokkan
+  // di buku kas dan di luar buku kas. Bahasa visualnya sama dengan kartu "Dompetmu" di Beranda.
+  function saldoKartu(n) {
+    var s = H.formatRupiah(n);
+    return '<span class="saldo angka' + (s.length > 15 ? ' kecil-sekali' : s.length > 12 ? ' lebih-kecil' : '') + '">' + s + '</span>';
+  }
+  function kartuPilihan(sel, op, saldo) {
+    var w = BP.cariDompet(op.value), baru = !w && op.hasAttribute('data-baru'), kini = op.value === sel.value;
+    var ket = baru ? op.getAttribute('data-ket') : w && w.arsip && !w.dihapus ? 'Diarsipkan' : '';
+    var kelas = 'kartu-pilihan ' + (baru ? 'dw-hijau baru' : 'dw-' + (!w || w.dihapus ? 'abu' : w.warna)) + (w && !w.bukuKas && !w.dihapus ? ' luar' : '');
+    return '<button type="button" class="' + kelas + '" data-aksi="ambil-dompet" data-untuk="' + esc(sel.id) + '" data-nilai="' + esc(op.value) + '" aria-pressed="' + kini + '"' + (kini ? ' data-fokus' : '') + '>' +
+      ikonPilihan(w, baru ? op.textContent : '') + '<span class="tanda" aria-hidden="true">' + ikon('centang', 14) + '</span>' +
+      '<span class="teks"><span class="nama">' + esc(op.textContent) + '</span>' +
+      (w && !w.dihapus ? saldoKartu(saldo[w.id] || 0) : '') +
+      (ket ? '<span class="ket">' + esc(ket) + '</span>' : '') + '</span></button>';
+  }
+  ui.isiPilihDompet = function (sel) {
+    var saldo = BP.saldoDompet(), dalam = [], luar = [], lain = [];
+    Array.prototype.forEach.call(sel.options, function (op) {
+      var w = BP.cariDompet(op.value);
+      (!w || w.dihapus ? lain : w.bukuKas ? dalam : luar).push(kartuPilihan(sel, op, saldo));
+    });
+    var bagian = [['Di buku kas', dalam], ['Di luar buku kas', luar]];
+    if (sel.hasAttribute('data-luar-dulu')) bagian.reverse();
+    bagian = bagian.filter(function (b) { return b[1].length; });
+    return (lain.length ? '<div class="kisi-pilihan">' + lain.join('') + '</div>' : '') + bagian.map(function (b, i) {
+      var id = 'bagianPilihan' + i;
+      return bagian.length > 1 || lain.length
+        ? '<section class="tumpuk-8" aria-labelledby="' + id + '"><h3 class="judul-kecil" id="' + id + '">' + b[0] + '</h3><div class="kisi-pilihan">' + b[1].join('') + '</div></section>'
+        : '<div class="kisi-pilihan">' + b[1].join('') + '</div>';
+    }).join('');
   };
 
   // Pemilih bulan berupa tautan. batasAkhir: bulan terakhir yang boleh dipilih.
@@ -1672,6 +1719,38 @@
 
   BP.aksi.kembali = function (el) { BP.kembali(el.getAttribute('href')); };
   BP.aksi['tutup-lembar'] = function () { BP.tutupLapisan(); };
+
+  // Kartu pemilih dompet diketuk: buka lembar berisi kartu dompet.
+  BP.aksi['pilih-dompet'] = function (el) {
+    var sel = document.getElementById(el.getAttribute('data-untuk'));
+    if (!sel || !sel.options.length) return;
+    var label = document.getElementById(sel.id + '-label');
+    BP.lembar({
+      isi: '<div class="kepala-lembar"><h2 id="judulDialog">' + esc(el.getAttribute('data-judul') || (label ? label.textContent : 'Pilih') + ' dompet mana?') + '</h2>' +
+        '<button type="button" class="tombol-ikon" data-aksi="tutup-lembar" aria-label="Tutup">' + ikon('tutup', 20) + '</button></div>' + ui.isiPilihDompet(sel),
+      setelah: function (dlg) {
+        dlg.classList.add('lembar-dompet');
+        var kini = dlg.querySelector('[aria-pressed="true"]');
+        if (kini) kini.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  };
+  // Dompet dipilih: tandai dulu kartunya sebentar supaya pilihannya terlihat, lalu tutup lembar.
+  BP.aksi['ambil-dompet'] = function (el) {
+    var sel = document.getElementById(el.getAttribute('data-untuk')), nilai = el.getAttribute('data-nilai'), m = lapisan;
+    document.querySelectorAll('#dialog .kartu-pilihan').forEach(function (k) { k.setAttribute('aria-pressed', String(k === el)); });
+    if (sel && sel.value !== nilai) {
+      sel.value = nilai;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    setTimeout(function () { if (lapisan === m) BP.tutupLapisan(); }, kurangiGerak() ? 0 : 160);
+  };
+  // Pesan galat formulir memfokuskan <select>-nya. Teruskan ke tombol kartunya yang terlihat.
+  document.addEventListener('focusin', function (e) {
+    if (!e.target.matches || !e.target.matches('select.pilih-asli')) return;
+    var b = e.target.parentNode.querySelector('.pilih-tombol');
+    if (b) b.focus();
+  });
 
   /* ================= Gestur geser ================= */
 
