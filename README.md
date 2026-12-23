@@ -70,7 +70,7 @@ Setelah terbuka di Chrome HP, pilih menu ⋮ lalu *Tambahkan ke layar utama*. Bu
   - Arahnya hanya memakai bulan yang sudah selesai dan muncul setelah ada tiga bulan penuh.
 - **Arsip dan hapus.** Dompet bisa diarsipkan kapan saja (saldo tetap dihitung di total) dan dihapus bila saldonya Rp0. Tujuan bisa diubah, ditandai tercapai, atau dibatalkan lewat menu titik tiga.
 - **Pembaruan dari versi lama.** Catatan yang dibuat sebelum ada fitur dompet otomatis masuk ke dompet *Tunai*, dengan saldo yang sama.
-- **Coba dulu.** Di layar profil awal ada tombol *Coba dulu dengan data contoh* berisi catatan setahun milik Rafa, lengkap dengan dompet dan tujuannya. Pemasukan dan pengeluarannya berbeda tiap bulan: pindah kerja, kerja lepas, THR dan Lebaran, biaya kuliah, dan kurban. Hapus kapan saja lewat Beranda, atau pilih *Muat ulang data contoh* di Pengaturan supaya tanggalnya mengikuti hari ini.
+- **Coba dulu.** Di layar profil awal ada tombol *Coba dulu dengan data contoh* berisi catatan setahun milik Rafa, lengkap dengan dompet dan tujuannya. Pemasukan dan pengeluarannya berbeda tiap bulan: pindah kerja, kerja lepas, THR dan Lebaran, biaya kuliah, dan kurban. Hapus kapan saja lewat Beranda, atau pilih *Muat ulang data contoh* di Pengaturan supaya tanggalnya mengikuti hari ini. Beranda juga menawarkannya bila bulannya sudah berganti.
 
 ## Data dan privasi
 

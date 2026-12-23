@@ -397,8 +397,12 @@
       return '<a href="' + f[0] + '"><span class="ikon-kotak ' + f[3] + '">' + ikon(f[1], 24) + '</span>' + f[2] + '</a>';
     }).join('') + '</nav>';
 
-    var contoh = dt.pengaturan.contoh ? '<div class="kotak-info emas">' + ikon('info', 20) + '<div class="tumpuk-8"><span>Kamu sedang melihat <strong>data contoh</strong> milik Rafa. Hapus bila ingin mulai dengan catatanmu sendiri.</span>' +
-      '<button type="button" class="tombol tombol-kecil tombol-garis" data-aksi="hapus-contoh" style="align-self:flex-start">Mulai dengan data sendiri</button></div></div>' : '';
+    // Contoh yang dimuat bulan lalu, atau dari versi sebelum contohnya setahun, belum punya pemasukan bulan ini: tawarkan yang baru.
+    var contohBasi = !rb.masuk;
+    var contoh = dt.pengaturan.contoh ? '<div class="kotak-info emas">' + ikon('info', 20) + '<div class="tumpuk-8"><span>Kamu sedang melihat <strong>data contoh</strong> milik Rafa' +
+        (contohBasi ? ', tetapi pemasukan bulan ini belum ada, jadi sebagian halaman kosong. Muat ulang supaya terisi sampai hari ini.' : '. Hapus bila ingin mulai dengan catatanmu sendiri.') + '</span>' +
+      '<div class="baris" style="flex-wrap:wrap">' + (contohBasi ? '<button type="button" class="tombol tombol-kecil tombol-garis" data-aksi="pakai-contoh">Muat ulang data contoh</button>' : '') +
+        '<button type="button" class="tombol tombol-kecil tombol-garis" data-aksi="hapus-contoh">Mulai dengan data sendiri</button></div></div></div>' : '';
 
     var tampil = peng.slice(0, 6);
     var bagianPengingat = '<section class="tumpuk" aria-labelledby="judulPengingat">' +
