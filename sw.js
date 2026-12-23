@@ -8,7 +8,7 @@ var INTI = [
   './', './index.html', './manifest.webmanifest',
   './css/style.css', './fonts/PlusJakartaSans-latin.woff2',
   './js/parameter.js', './js/hitung.js', './js/ikon.js', './js/academy.js',
-  './js/app.js', './js/contoh.js', './js/pemilih.js', './js/halaman-1.js', './js/halaman-2.js', './js/dompet.js',
+  './js/app.js', './js/contoh.js', './js/pemilih.js', './js/halaman-1.js', './js/halaman-2.js', './js/dompet.js', './js/tren.js',
   './ikon/hilal.svg', './ikon/hilal-192.png', './ikon/hilal-512.png'
 ];
 

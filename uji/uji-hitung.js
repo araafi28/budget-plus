@@ -218,5 +218,73 @@ cek('total tagihan', H.totalTagihan(400000, 40000, 20000), 460000);
 cek('bagi rata 4 orang', H.bagiRata(460000, 4), { perOrang: 115000, bagianSaya: 115000, sisa: 0 });
 cek('bagi rata dengan sisa', H.bagiRata(100000, 3), { perOrang: 33333, bagianSaya: 33334, sisa: 1 });
 
+// Tren beberapa bulan. Dompet t di luar buku kas; catatan pertama 12 Oktober; saldo awal semua dompet 1 juta.
+const catat = (jenis, nominal, tanggal, dompetId = 'a') => ({ jenis, nominal, tanggal, dompetId, kategori: jenis === 'masuk' ? 'Gaji' : 'Makanan' });
+const kirimDompet = (dari, ke, nominal, tanggal) => ({ dari, ke, nominal, tanggal });
+const jt = (n) => Math.round(n * 1e6);
+const dt = {
+  bukuKas: { a: true, b: true, t: false },
+  transaksi: [
+    catat('masuk', jt(3), '2026-10-12'), catat('keluar', jt(1), '2026-10-20'),
+    catat('masuk', jt(5), '2026-11-01'), catat('keluar', jt(2), '2026-11-05'), catat('keluar', jt(.5), '2026-11-25', 'b'),
+    catat('masuk', jt(5), '2026-12-01'), catat('keluar', jt(1.5), '2026-12-10'), catat('masuk', jt(.1), '2026-12-15', 't')],
+  pindah: [kirimDompet('a', 't', jt(1), '2026-11-02'), kirimDompet('a', 'b', jt(.3), '2026-11-03'), kirimDompet('t', 'a', jt(.2), '2026-12-03')],
+  penyesuaian: [{ dompetId: 'a', selisih: -50000, tanggal: '2026-12-20' }]
+};
+const tren = H.trenBulanan(dt, '2026-12-22', 3, 9050000);
+cek('tren: tiga bulan sampai bulan berjalan', tren.map((x) => x.bulan), ['2026-10', '2026-11', '2026-12']);
+cek('tren: pemasukan dan pengeluaran hanya dari buku kas', tren.map((x) => [x.masuk, x.keluar]), [[jt(3), jt(1)], [jt(5), jt(2.5)], [jt(5), jt(1.5)]]);
+cek('tren: pindah antardompet buku kas bukan sisihan', tren.map((x) => [x.sisih, x.ambil]), [[0, 0], [jt(1), 0], [0, jt(.2)]]);
+cek('tren: sisa dan sisa di buku kas', tren.map((x) => [x.sisa, x.sisaBk]), [[jt(2), jt(2)], [jt(2.5), jt(1.5)], [jt(3.5), jt(3.7)]]);
+cek('tren: total akhir bulan dihitung mundur dari total sekarang', tren.map((x) => x.total), [jt(3), jt(5.5), 9050000]);
+cek('tren: perubahan total dibagi buku kas dan luar', tren.map((x) => [x.ubahBk, x.ubahLuar]), [[jt(2), 0], [jt(1.5), jt(1)], [jt(3.65), jt(-.1)]]);
+cek('tren: bulan sebelum catatan pertama kosong', H.trenBulanan(dt, '2026-12-22', 6, 9050000).map((x) => [x.ada, x.total]).slice(0, 4), [[false, null], [false, null], [false, null], [true, jt(3)]]);
+cek('tren: bulan tanpa catatan di tengah memakai total bulan sebelumnya', H.trenBulanan(dt, '2027-02-10', 3, 9050000).map((x) => [x.ada, x.masuk, x.total]), [[true, jt(5), 9050000], [true, 0, 9050000], [true, 0, 9050000]]);
+const dtDepan = Object.assign({}, dt, { transaksi: dt.transaksi.concat(catat('keluar', jt(1), '2027-01-05')) });
+cek('tren: catatan bertanggal bulan depan tidak mengubah total bulan lalu', H.trenBulanan(dtDepan, '2026-12-22', 3, 8050000).map((x) => x.total), [jt(3), jt(5.5), 8050000]);
+cek('tren: tanpa catatan sama sekali', H.trenBulanan({ transaksi: [], pindah: [], penyesuaian: [], bukuKas: {} }, '2026-12-22', 3, 500000).map((x) => x.ada), [false, false, false]);
+
+const pb = H.bulanPembanding(dt, '2026-12', '2026-12-22');
+cek('pembanding bulan berjalan: sampai tanggal yang sama', [pb.bulan, pb.sampai, pb.masuk, pb.keluar], ['2026-11', 22, jt(5), jt(2)]);
+const pb2 = H.bulanPembanding(dt, '2026-11', '2026-12-22');
+cek('pembanding bulan lalu: sebulan penuh', [pb2.bulan, pb2.sampai, pb2.sisa], ['2026-10', 0, jt(2)]);
+cek('pembanding yang baru dicatat tanggal 12 ditandai', [pb.mulai, pb2.mulai], [0, 12]);
+cek('pembanding bulan pertama tidak ada', H.bulanPembanding(dt, '2026-10', '2026-12-22'), null);
+cek('pembanding di hari terakhir bulan: sebulan penuh', [H.bulanPembanding(dt, '2026-12', '2026-12-30').keluar, H.bulanPembanding(dt, '2026-11', '2026-11-30').sampai], [jt(2.5), 0]);
+cek('pembanding tanggal 5: catatan bulan lalu yang baru mulai tanggal 12 tidak ikut', (({ sampai, masuk, keluar }) => [sampai, masuk, keluar])(H.bulanPembanding(dt, '2026-11', '2026-11-05')), [5, 0, 0]);
+
+const garis = (...y) => y.map((v, x) => ({ x, y: v }));
+cek('arah naik dan besarnya per bulan', H.arahTren(garis(100, 120, 140, 160), 130), { arah: 'naik', perBulan: 20 });
+cek('arah turun', H.arahTren(garis(200, 190, 150, 140, 120), 160).arah, 'turun');
+cek('arah stabil', H.arahTren(garis(100, 103, 99, 101, 102), 101).arah, 'stabil');
+cek('arah berubah-ubah', [H.arahTren(garis(100, 180, 110), 130).arah, H.arahTren(garis(50, 150, 60, 140, 55, 150), 100).arah], ['berubah', 'berubah']);
+cek('satu bulan yang tidak biasa tidak membalik arah', H.arahTren(garis(100, 104, 108, 240, 116, 120), 130).arah, 'naik');
+cek('kurang dari 3 bulan belum ada arahnya', [H.arahTren(garis(100, 200), 150), H.arahTren(garis(0, 0, 0), 0)], [null, null]);
+cek('bulan yang terlewat dihitung jaraknya', H.arahTren([{ x: 0, y: 100 }, { x: 2, y: 140 }, { x: 5, y: 200 }], 150), { arah: 'naik', perBulan: 20 });
+
+const dtArah = {
+  bukuKas: {}, pindah: [], penyesuaian: [],
+  transaksi: [catat('keluar', jt(9), '2026-05-15')].concat(...[[6, 5, 4], [7, 5, 3.8], [9, 5, 3], [10, 5, 2.6], [11, 5, 2.4]].map(([b, m, k]) => {
+    const p = '2026-' + String(b).padStart(2, '0');
+    return [catat('masuk', jt(m), p + '-01'), catat('keluar', jt(k), p + '-09')];
+  }), [catat('keluar', jt(8), '2026-12-02')])
+};
+const arahU = H.arahKeuangan(dtArah, '2026-12-22', 12);
+cek('arah keuangan: bulan berjalan, bulan pertama yang tidak penuh, dan bulan tanpa catatan tidak ikut', arahU.bulan.map((x) => x.bulan), ['2026-06', '2026-07', '2026-09', '2026-10', '2026-11']);
+cek('arah keuangan: rata-rata dan arahnya', [arahU.masuk, arahU.keluar.rata, arahU.keluar.arah, arahU.sisa.rata, arahU.sisa.arah], [{ rata: jt(5), arah: 'stabil', perBulan: 0 }, jt(3.16), 'turun', jt(1.84), 'naik']);
+cek('arah keuangan: baru dua bulan penuh', (({ bulan, keluar }) => [bulan.length, keluar.rata, keluar.arah])(H.arahKeuangan(dtArah, '2026-12-22', 2)), [2, jt(2.5), null]);
+cek('arah keuangan: belum ada bulan penuh', (({ bulan, masuk }) => [bulan.length, masuk])(H.arahKeuangan(dt, '2026-11-20', 3)), [0, { rata: 0, arah: null, perBulan: 0 }]);
+
+cek('skala grafik di angka rapi', [H.skalaRapi(0, 8900000, 3).nilai, H.skalaRapi(0, 6890000, 3).nilai, H.skalaRapi(0, 240000, 3).nilai], [[0, jt(5), jt(10)], [0, jt(2.5), jt(5), jt(7.5)], [0, 100000, 200000, 300000]]);
+cek('skala grafik dengan nilai minus dan tanpa nilai', [H.skalaRapi(jt(-.9), jt(4.2), 3), H.skalaRapi(0, 0, 2).nilai], [{ min: jt(-2), maks: jt(6), nilai: [jt(-2), 0, jt(2), jt(4), jt(6)] }, [0, 50000, 100000]]);
+
+cek('pengeluaran per tanggal', H.pengeluaranHarian([catat('keluar', 10000, '2026-12-01'), catat('keluar', 15000, '2026-12-01'), catat('masuk', 99999, '2026-12-01'), catat('keluar', 5000, '2026-12-03')]), { '2026-12-01': 25000, '2026-12-03': 5000 });
+const harian = {};
+[20, 25, 25, 30, 40, 60, 80, 100, 250, 900].forEach((n, i) => { harian['2026-12-' + String(i + 1).padStart(2, '0')] = n * 1000; });
+cek('batas warna kalender mengikuti kebiasaan belanja', H.batasKalender(harian, '2026-12-22'), [40000, 75000, 300000]);
+cek('batas warna kalender: belanja yang selalu sama tetap memberi tiga batas berbeda', H.batasKalender(Object.fromEntries(Object.keys(harian).map((t) => [t, 25000])), '2026-12-22'), [25000, 30000, 40000]);
+cek('batas warna kalender sebelum cukup data', H.batasKalender({ '2026-12-01': 25000 }, '2026-12-22'), [50000, 150000, 500000]);
+cek('batas warna kalender hanya melihat 12 bulan terakhir', H.batasKalender(Object.assign({}, harian, { '2025-12-31': 99000000 }), '2026-12-22'), [40000, 75000, 300000]);
+
 console.log('\nLulus: ' + lulus + ', gagal: ' + gagal);
 process.exit(gagal ? 1 : 0);

@@ -536,6 +536,168 @@
     return { perOrang: per, bagianSaya: per + sisa, sisa: sisa };
   }
 
+  /* ---------------- Tren beberapa bulan ---------------- */
+
+  // d: { transaksi, pindah, penyesuaian, bukuKas }. bukuKas: peta sakelar "Hitung di buku kas" per id dompet.
+  // Pemasukan dan pengeluaran hanya dari dompet buku kas, sama dengan Ringkasan bulanan. ubahBk dan ubahLuar:
+  // perubahan saldo semua dompet di dalam dan di luar buku kas, termasuk pindah dan penyesuaian saldo.
+  // sampai: catatan sesudah tanggal ini tidak dihitung (kosong = semua).
+  function rekapBulanan(d, sampai) {
+    var rekap = {};
+    function dalam(id) { return d.bukuKas[id] !== false; }
+    function ubah(r, id, n) { r[dalam(id) ? 'ubahBk' : 'ubahLuar'] += n; }
+    function tiap(daftar, fn) {
+      daftar.forEach(function (x) {
+        if (sampai && x.tanggal > sampai) return;
+        var k = kunciBulan(x.tanggal);
+        fn(rekap[k] || (rekap[k] = { bulan: k, masuk: 0, keluar: 0, sisih: 0, ambil: 0, ubahBk: 0, ubahLuar: 0 }), x);
+      });
+    }
+    tiap(d.transaksi, function (r, t) {
+      var masuk = t.jenis === 'masuk';
+      if (dalam(t.dompetId)) r[masuk ? 'masuk' : 'keluar'] += t.nominal;
+      ubah(r, t.dompetId, masuk ? t.nominal : -t.nominal);
+    });
+    tiap(d.pindah, function (r, p) {
+      var a = dalam(p.dari), b = dalam(p.ke);
+      if (a && !b) r.sisih += p.nominal;
+      if (!a && b) r.ambil += p.nominal;
+      ubah(r, p.dari, -p.nominal);
+      ubah(r, p.ke, p.nominal);
+    });
+    tiap(d.penyesuaian, function (r, x) { ubah(r, x.dompetId, x.selisih); });
+    return rekap;
+  }
+
+  // sisa = pemasukan − pengeluaran. sisaBk = yang masih di buku kas sesudah menyisihkan ("Sisa di buku kas" di Ringkasan).
+  function lengkapiRekap(r) {
+    r.sisa = r.masuk - r.keluar;
+    r.sisaBk = r.sisa - r.sisih + r.ambil;
+    return r;
+  }
+
+  // Sebanyak "jumlah" bulan sampai bulan berjalan, urut dari yang paling lama. Bulan sebelum catatan pertama: ada = false.
+  // total: total semua dompet di akhir bulan itu, dihitung mundur dari total sekarang, jadi bulan berjalan sama dengan Beranda.
+  // Saldo awal dompet ikut sejak bulan pertama karena uangnya memang sudah ada, hanya belum dicatat.
+  function trenBulanan(d, hariIniISO, jumlah, totalKini) {
+    var kini = kunciBulan(hariIniISO), rekap = rekapBulanan(d), kunci = Object.keys(rekap).sort(), hasil = [], total = totalKini, i, r;
+    for (i = 0; i < jumlah; i++) {
+      var k = tambahBulan(kini, -i);
+      r = rekap[k] || { bulan: k, masuk: 0, keluar: 0, sisih: 0, ambil: 0, ubahBk: 0, ubahLuar: 0 };
+      r.ada = kunci.length > 0 && k >= kunci[0];
+      r.total = r.ada ? total : null;
+      total -= r.ubahBk + r.ubahLuar;
+      // Catatan bertanggal sesudah bulan ini sudah masuk total di Beranda, jadi dihitung ke bulan berjalan.
+      if (i === 0) kunci.forEach(function (b) { if (b > kini) total -= rekap[b].ubahBk + rekap[b].ubahLuar; });
+      hasil.unshift(lengkapiRekap(r));
+    }
+    return hasil;
+  }
+
+  // Bulan sebelumnya sebagai pembanding. Bulan berjalan dibandingkan sampai tanggal yang sama supaya adil:
+  // 1–22 Desember dengan 1–22 November. sampai: tanggal batasnya, 0 bila sebulan penuh. null bila bulan itu tanpa catatan.
+  // mulai: terisi bila bulan itu baru dicatat sesudah tanggal 10, jadi belum pantas dijadikan pembanding.
+  function bulanPembanding(d, bulan, hariIniISO) {
+    var lalu = tambahBulan(bulan, -1), hari = Number(hariIniISO.slice(8)), akhir = jumlahHariBulan(lalu);
+    var sebagian = bulan === kunciBulan(hariIniISO) && hari < jumlahHariBulan(bulan) && hari < akhir;
+    if (!rekapBulanan(d)[lalu]) return null;
+    var r = rekapBulanan(d, sebagian ? tanggalDalamBulan(lalu, hari) : null)[lalu] || { bulan: lalu, masuk: 0, keluar: 0, sisih: 0, ambil: 0, ubahBk: 0, ubahLuar: 0 };
+    var pertama = [d.transaksi, d.pindah, d.penyesuaian].reduce(function (a, b) { return a.concat(b); }, [])
+      .reduce(function (a, x) { return !a || x.tanggal < a ? x.tanggal : a; }, '');
+    r.sampai = sebagian ? hari : 0;
+    r.mulai = kunciBulan(pertama) === lalu && Number(pertama.slice(8)) > TANGGAL_MULAI_PENUH ? Number(pertama.slice(8)) : 0;
+    return lengkapiRekap(r);
+  }
+
+  function median(nilai) {
+    var v = nilai.slice().sort(function (a, b) { return a - b; }), n = v.length;
+    return n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+  }
+
+  // Arah beberapa bulan. titik: [{ x: urutan bulan, y: nominal }], dasar: nominal pembanding untuk menilai besar kecilnya.
+  // Memakai median kemiringan semua pasangan bulan (Theil-Sen), jadi satu bulan yang tidak biasa (Lebaran, biaya kuliah)
+  // tidak membalik arahnya. naik/turun: berubah minimal 10% dari dasar dan sebagian besar pasangan bulannya searah.
+  // stabil: rata-rata simpangannya paling banyak 10%. Selain itu berubah-ubah. Kurang dari 3 bulan: null.
+  function arahTren(titik, dasar) {
+    var n = titik.length, miring = [], searah = 0;
+    if (n < 3 || !(dasar > 0)) return null;
+    for (var i = 0; i < n; i++) {
+      for (var j = i + 1; j < n; j++) {
+        var m = (titik[j].y - titik[i].y) / (titik[j].x - titik[i].x);
+        miring.push(m);
+        searah += m > 0 ? 1 : m < 0 ? -1 : 0;
+      }
+    }
+    var perBulan = median(miring), ubah = perBulan * (titik[n - 1].x - titik[0].x) / dasar;
+    var tengah = median(titik.map(function (t) { return t.y; }));
+    var simpangan = titik.reduce(function (a, t) { return a + Math.abs(t.y - tengah); }, 0) / n / dasar;
+    var arah = Math.abs(ubah) >= 0.1 && ubah * searah > 0 && Math.abs(searah) / miring.length >= 0.4 ? (ubah > 0 ? 'naik' : 'turun')
+      : simpangan <= 0.1 ? 'stabil' : 'berubah';
+    return { arah: arah, perBulan: bulat(perBulan) };
+  }
+
+  // Rata-rata dan arah pemasukan, pengeluaran, dan sisa dari bulan penuh terakhir (bulan berjalan tidak ikut).
+  // Bulan pertama yang baru dicatat sesudah tanggal 10 dan bulan tanpa catatan dilewati karena angkanya tidak mewakili.
+  function arahKeuangan(d, hariIniISO, jumlah) {
+    var kini = kunciBulan(hariIniISO), rekap = rekapBulanan(d), pertama = '', bulan = [];
+    d.transaksi.forEach(function (t) { if (d.bukuKas[t.dompetId] !== false && (!pertama || t.tanggal < pertama)) pertama = t.tanggal; });
+    for (var i = jumlah; i >= 1; i--) {
+      var k = tambahBulan(kini, -i), r = rekap[k];
+      if (!r || !(r.masuk || r.keluar) || (kunciBulan(pertama) === k && Number(pertama.slice(8)) > TANGGAL_MULAI_PENUH)) continue;
+      bulan.push({ x: jumlah - i, r: lengkapiRekap(r) });
+    }
+    function rata(kunci) { return bulan.length ? bulat(bulan.reduce(function (a, b) { return a + b.r[kunci]; }, 0) / bulan.length) : 0; }
+    function nilai(kunci, dasar) {
+      var a = arahTren(bulan.map(function (b) { return { x: b.x, y: b.r[kunci] }; }), dasar);
+      return { rata: rata(kunci), arah: a ? a.arah : null, perBulan: a ? a.perBulan : 0 };
+    }
+    return {
+      bulan: bulan.map(function (b) { return b.r; }),
+      masuk: nilai('masuk', rata('masuk')), keluar: nilai('keluar', rata('keluar')), sisa: nilai('sisa', rata('masuk'))
+    };
+  }
+
+  // Garis bantu grafik di angka yang enak dibaca (0, 2,5 jt, 5 jt), selalu memuat nol.
+  function skalaRapi(min, maks, garis) {
+    min = Math.min(0, min);
+    maks = Math.max(0, maks);
+    if (maks === min) maks = 100000;
+    var kasar = (maks - min) / garis, pangkat = Math.pow(10, Math.floor(Math.log(kasar) / Math.LN10 + 1e-9));
+    var langkah = pangkat * [1, 2, 2.5, 5, 10].filter(function (k) { return k * pangkat >= kasar * (1 - 1e-9); })[0];
+    var bawah = Math.floor(min / langkah + 1e-9), atas = Math.ceil(maks / langkah - 1e-9), nilai = [];
+    for (var i = bawah; i <= atas; i++) nilai.push(bulat(i * langkah));
+    return { min: nilai[0], maks: nilai[nilai.length - 1], nilai: nilai };
+  }
+
+  // Pengeluaran per tanggal: { "2026-12-17": 991000 }.
+  function pengeluaranHarian(transaksi) {
+    var h = {};
+    transaksi.forEach(function (t) { if (t.jenis === 'keluar') h[t.tanggal] = (h[t.tanggal] || 0) + t.nominal; });
+    return h;
+  }
+
+  // Tiga batas warna kalender pengeluaran, mengikuti kebiasaan belanja 12 bulan terakhir: kira-kira 40% hari berbelanja
+  // di bawah batas pertama, 70% di bawah batas kedua, dan 90% di bawah batas ketiga, dibulatkan ke angka yang enak dibaca.
+  var ANGKA_RAPI = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 40, 50];
+  function batasKalender(harian, hariIniISO) {
+    var mulai = tambahBulan(kunciBulan(hariIniISO), -11) + '-01';
+    var v = Object.keys(harian).filter(function (t) { return t >= mulai && t <= hariIniISO && harian[t] > 0; })
+      .map(function (t) { return harian[t]; }).sort(function (a, b) { return a - b; });
+    if (v.length < 8) return [50000, 150000, 500000]; // belum cukup data untuk mengenali kebiasaannya
+    // Angka rapi terdekat yang lebih besar dari batas sebelumnya.
+    function rapi(n, sebelum) {
+      var pangkat = Math.pow(10, Math.floor(Math.log(Math.max(n, 1000)) / Math.LN10 + 1e-9));
+      return ANGKA_RAPI.map(function (k) { return bulat(k * pangkat); }).filter(function (x) { return x > sebelum; })
+        .reduce(function (a, x) { return Math.abs(x - n) < Math.abs(a - n) ? x : a; });
+    }
+    var batas = [];
+    [0.4, 0.7, 0.9].forEach(function (q) {
+      var i = (v.length - 1) * q, a = Math.floor(i);
+      batas.push(rapi(v[a] + (v[Math.ceil(i)] - v[a]) * (i - a), batas.length ? batas[batas.length - 1] : 0));
+    });
+    return batas;
+  }
+
   root.BP_HITUNG = {
     MAKS_NOMINAL: MAKS_NOMINAL,
     bulat: bulat, formatAngka: formatAngka, formatRupiah: formatRupiah, formatRingkas: formatRingkas,
@@ -554,6 +716,8 @@
     nisabPada: nisabPada, zakatPenghasilanBulan: zakatPenghasilanBulan, zakatPenghasilanTahun: zakatPenghasilanTahun,
     statusHaul: statusHaul, zakatFitrah: zakatFitrah, jadwalFitrah: jadwalFitrah,
     nilaiMasaDepan: nilaiMasaDepan, simulasiPensiun: simulasiPensiun,
-    totalTagihan: totalTagihan, bagiRata: bagiRata
+    totalTagihan: totalTagihan, bagiRata: bagiRata,
+    trenBulanan: trenBulanan, bulanPembanding: bulanPembanding, arahTren: arahTren, arahKeuangan: arahKeuangan,
+    skalaRapi: skalaRapi, pengeluaranHarian: pengeluaranHarian, batasKalender: batasKalender
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1579,11 +1579,13 @@
     pasangPenjaga();
     terapkan(tumpukanTujuan(hash, opsi && opsi.atas ? 'atas' : 'buka'));
   };
-  BP.ganti = function (hash) {
-    if (tunggu) { antre = function () { BP.ganti(hash); }; return; }
-    if (lapisan || menutup) { BP.tutupLapisan(function () { BP.ganti(hash); }); return; }
+  // opsi.tetap: pilihan di dalam halaman yang sama (misalnya bulan di grafik), jadi layar tidak kembali ke atas.
+  BP.ganti = function (hash, opsi) {
+    var tetap = !!(opsi && opsi.tetap);
+    if (tunggu) { antre = function () { BP.ganti(hash, opsi); }; return; }
+    if (lapisan || menutup) { BP.tutupLapisan(function () { BP.ganti(hash, opsi); }); return; }
     hash = normal(hash);
-    if (dKini < 1) { tulisRiwayat('ganti', hash, 0, []); hashKini = hash; BP.render(); return; }
+    if (dKini < 1 || tetap) { tulisRiwayat('ganti', hash, dKini, rantaiKini); hashKini = hash; BP.render({ tetapGulir: tetap }); return; }
     terapkan(tumpukanTujuan(hash, 'ganti'));
   };
   // Halaman yang dituju tombol kembali di halaman ini: halaman asal bila diketahui, kalau tidak halaman induknya.

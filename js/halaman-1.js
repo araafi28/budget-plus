@@ -453,7 +453,7 @@
       '</section>';
 
     var html = '<div class="dua-kolom">' +
-      '<div class="tumpuk-16">' + kepala + contoh + bagianDompet + kisi + '</div>' +
+      '<div class="tumpuk-16">' + kepala + contoh + bagianDompet + kisi + BP.cuplikanTren() + '</div>' +
       '<div class="tumpuk-16">' + samarkan(bagianPengingat) + bagianTujuan + samarkan(bagianTrx) + '</div>' +
       '</div>';
 
@@ -1049,7 +1049,8 @@
         }).join('') + '</div></section>';
     }
     if (rb.kategori.length) html += '<section class="kartu tumpuk-16"><h2>Pengeluaran per kategori</h2>' + batangKategori(rb.kategori) + '</section>';
-    html += '<div class="aksi-dua"><a class="tombol tombol-garis" href="#/budget?tab=arus-kas&bulan=' + bulan + '">Cek arus kas</a><a class="tombol tombol-lembut" href="#/riwayat?bulan=' + bulan + '">Lihat transaksi</a></div></div>';
+    html += '<div class="kartu-daftar">' + ui.barisMenu({ href: '#/tren?bulan=' + bulan, ikon: 'batang', judul: 'Lihat trennya', ket: 'Bandingkan 3, 6, atau 12 bulan' }) + '</div>' +
+      '<div class="aksi-dua"><a class="tombol tombol-garis" href="#/budget?tab=arus-kas&bulan=' + bulan + '">Cek arus kas</a><a class="tombol tombol-lembut" href="#/riwayat?bulan=' + bulan + '">Lihat transaksi</a></div></div>';
     o.html = html;
     return o;
   };
@@ -1266,6 +1267,7 @@
         ui.barisMenu({ href: '#/academy', ikon: 'buku', judul: 'Academy', ket: 'Artikel literasi keuangan' }) +
         ui.barisMenu({ href: '#/auto-catat', ikon: 'ulang', judul: 'Auto Catat', ket: 'Jadwal gaji, tagihan, dan cicilan' }) +
         ui.barisMenu({ href: '#/ringkasan', ikon: 'grafik', judul: 'Ringkasan bulanan', ket: 'Pengeluaran per kategori' }) +
+        ui.barisMenu({ href: '#/tren', ikon: 'batang', judul: 'Tren keuangan', ket: 'Arah 3 sampai 12 bulan dan kalender pengeluaran' }) +
       '</div>' +
       '<h2 class="judul-kecil">Akun & data</h2><div class="kartu-daftar">' +
         ui.barisMenu({ href: '#/pengaturan', ikon: 'pengaturan', judul: 'Pengaturan', ket: 'Tema, Auto Catat, cadangan, hapus data' }) +

@@ -41,6 +41,20 @@
   --grafik-dana-darurat: #f47230;
   --grafik-pensiun: #257de0;
   --grafik-zakat: #f2a600;
+  --tren-keluar: #057558;
+  --tren-sisih: #d99a1c;
+  --tren-sisa: #64c6aa;
+  --tren-lebih: #e5705f;
+  --tren-garis: #008068;
+  --tren-bantu: #e4eae8;
+  --tingkat-1: #74c0ab;
+  --tingkat-2: #3f9f88;
+  --tingkat-3: #0e7c66;
+  --tingkat-4: #07463a;
+  --teks-tingkat-1: #07201a;
+  --teks-tingkat-2: #07201a;
+  --teks-tingkat-3: #ffffff;
+  --teks-tingkat-4: #ffffff;
   --bayangan: 0 1px 2px rgba(20, 32, 28, .06), 0 4px 16px rgba(20, 32, 28, .06);
   --fokus: #257de0;
   --r-kecil: 12px;
@@ -79,6 +93,20 @@
   --grafik-dana-darurat: #e76624;
   --grafik-pensiun: #338ced;
   --grafik-zakat: #d28e05;
+  --tren-keluar: #057558;
+  --tren-sisih: #d28e05;
+  --tren-sisa: #42af97;
+  --tren-lebih: #ec7468;
+  --tren-garis: #42af97;
+  --tren-bantu: #26332f;
+  --tingkat-1: #2a6457;
+  --tingkat-2: #3a9882;
+  --tingkat-3: #5cc4ab;
+  --tingkat-4: #b9f3e6;
+  --teks-tingkat-1: #e8eeec;
+  --teks-tingkat-2: #04201a;
+  --teks-tingkat-3: #04201a;
+  --teks-tingkat-4: #04201a;
   --bayangan: 0 1px 2px rgba(0, 0, 0, .3);
   --fokus: #7fb2ff;
   color-scheme: dark;
@@ -1334,6 +1362,130 @@ dialog.lembar { overscroll-behavior: contain; }
   .info-pindah { margin-top: 6px; }
   .info-pindah .kotak-info { padding: 8px 10px; font-size: 12px; line-height: 17px; }
 }
+
+/* ---------------- Tren keuangan ----------------
+   Kolom dan garis memakai kisi yang sama, jadi bulan yang sama berdiri segaris di kedua grafik. Warna kolom, garis,
+   dan kalender (--tren-*, --tingkat-*) sudah diuji supaya tetap terbedakan bagi yang buta warna, di mode terang dan gelap. */
+.kepala-tren { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.geser-bulan { display: flex; margin: -2px -8px -2px auto; }
+.geser-bulan .tombol-ikon { width: 40px; height: 40px; }
+.halaman-tren .tombol-ikon[aria-disabled="true"] { opacity: .35; cursor: default; }
+
+.bidang-tren { --sumbu: 40px; --tinggi: 148px; position: relative; padding: 8px 0 0 var(--sumbu); }
+.garis-tren, .area-tren { position: absolute; top: 8px; right: 0; height: var(--tinggi); pointer-events: none; }
+.garis-tren { left: 0; }
+.area-tren { left: var(--sumbu); }
+.garis-tren span { position: absolute; left: 0; right: 0; }
+.garis-tren span::after { content: ''; position: absolute; left: var(--sumbu); right: 0; bottom: 0; border-bottom: 1px solid var(--tren-bantu); }
+.garis-tren .nol::after { border-color: var(--garis); }
+.garis-tren b { position: absolute; left: 0; bottom: -7px; font-size: 11px; line-height: 14px; font-weight: 500; white-space: nowrap; color: var(--teks-sekunder); }
+.deret-tren { position: relative; display: flex; }
+.kolom-tren {
+  position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center;
+  margin-top: -8px; padding: 8px 0 0; border: 0; border-radius: 10px; background: transparent; color: var(--teks-sekunder);
+}
+.kolom-tren[data-aksi] { cursor: pointer; }
+/* Sorotan bulan yang dipilih. Lebarnya dibatasi supaya tidak jadi bidang besar pada 3 bulan. */
+.kolom-tren::before { content: ''; position: absolute; inset: 0; width: min(100%, 72px); margin: 0 auto; border-radius: 10px; }
+.kolom-tren[aria-pressed="true"]::before { background: var(--primer-50); }
+.kolom-tren > * { position: relative; }
+.kolom-tren:focus-visible { border-radius: 10px; outline-offset: 0; z-index: 1; }
+.ruang-kolom { display: flex; align-items: flex-end; height: var(--tinggi); }
+.nama-bulan { min-height: 28px; padding: 6px 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; text-align: center; }
+.nama-bulan small { display: block; font-size: 11px; line-height: 13px; font-weight: 400; }
+.kosong-tren { opacity: .7; }
+.kolom-tren[aria-pressed="true"] .nama-bulan, .kolom-tren.aktif .nama-bulan { color: var(--primer-700); font-weight: 700; }
+.tumpukan { display: flex; flex-direction: column; gap: 2px; width: 24px; min-height: 3px; border-radius: 4px 4px 0 0; overflow: hidden; }
+.r-12 .tumpukan { width: 14px; }
+.tumpukan i { flex: 1 1 0; min-height: 2px; }
+.tr-keluar { background: var(--tren-keluar); }
+.tr-sisih { background: var(--tren-sisih); }
+.tr-sisa { background: var(--tren-sisa); }
+.tr-lebih { background: var(--tren-lebih); }
+.kunci-tren dt i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; vertical-align: -1px; }
+
+.area-tren svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.area-tren .luas { fill: var(--tren-garis); opacity: .1; }
+.area-tren .garis { fill: none; stroke: var(--tren-garis); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; background: none; height: auto; }
+.penunjuk { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--teks-samar); }
+.penunjuk i { position: absolute; left: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--tren-garis); border: 2px solid var(--latar-kartu); }
+
+.daftar-arah { display: flex; flex-direction: column; }
+.baris-arah { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--garis); }
+.baris-arah:last-child { border-bottom: 0; padding-bottom: 0; }
+.baris-arah strong { font-size: 16px; line-height: 22px; }
+
+.kisi-petak { gap: 4px; }
+.petak { position: relative; min-height: 40px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--teks-sekunder); font-size: 13px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.petak:not(:disabled).tk-0 { box-shadow: inset 0 0 0 1px var(--garis); }
+.petak:disabled { opacity: .5; cursor: default; }
+.petak.tk-1 { color: var(--teks-tingkat-1); }
+.petak.tk-2 { color: var(--teks-tingkat-2); }
+.petak.tk-3 { color: var(--teks-tingkat-3); }
+.petak.tk-4 { color: var(--teks-tingkat-4); }
+.tk-1 { background: var(--tingkat-1); }
+.tk-2 { background: var(--tingkat-2); }
+.tk-3 { background: var(--tingkat-3); }
+.tk-4 { background: var(--tingkat-4); }
+.petak[aria-current="date"]::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 12px; height: 2px; margin-left: -6px; border-radius: 1px; background: currentColor; }
+.petak[aria-pressed="true"], .petak[aria-pressed="true"]:not(:disabled) { box-shadow: 0 0 0 2px var(--latar-kartu), 0 0 0 4px var(--teks-utama); z-index: 1; }
+.petak:focus-visible { border-radius: 10px; z-index: 2; }
+.kunci-kalender { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--teks-sekunder); }
+.kunci-kalender li { display: inline-flex; align-items: center; }
+.kunci-kalender i { width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; }
+.daftar-hari { margin: 0 -16px -16px; border-top: 1px solid var(--garis); }
+.daftar-hari .baris-trx { padding: 12px 16px; border-radius: 0; background: transparent; }
+.daftar-hari .baris-trx:last-child { border-radius: 0 0 var(--r-kartu) var(--r-kartu); }
+.daftar-hari .baris-trx + .baris-trx { border-top: 1px solid var(--garis); }
+
+/* Bayangan di tepi kanan muncul selama masih ada kolom yang bisa digeser */
+.gulir-tabel {
+  overflow-x: auto; margin: 0 14px;
+  background: linear-gradient(to left, var(--latar-kartu) 50%, transparent) right / 40px 100% no-repeat local, linear-gradient(to left, var(--garis), transparent) right / 16px 100% no-repeat scroll;
+}
+.gulir-tabel th, .gulir-tabel td { padding: 10px 6px; white-space: nowrap; }
+.gulir-tabel thead th { white-space: normal; vertical-align: bottom; }
+.gulir-tabel th:first-child { position: sticky; left: 0; padding-left: 0; background: var(--latar-kartu); }
+.rinci > .gulir-tabel ~ p { padding: 10px 14px 14px; font-size: 12px; line-height: 16px; }
+
+/* Keterangan saat kursor di atas grafik. Layar sentuh tidak memakainya karena mengetuk sudah menampilkan rinciannya. */
+.balon, .kolom-tren > .balon {
+  position: absolute; left: 50%; bottom: 100%; z-index: 3; margin-bottom: 6px; padding: 5px 9px; border-radius: 8px; transform: translateX(-50%);
+  background: var(--teks-utama); color: var(--latar-kartu); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; visibility: hidden; pointer-events: none;
+}
+.balon.kiri { left: 0; transform: none; }
+.balon.kanan { left: auto; right: 0; transform: none; }
+@media (hover: hover) {
+  .kolom-tren[data-aksi]:hover .balon, .petak:hover .balon { visibility: visible; }
+  .kolom-tren[data-aksi]:not([aria-pressed="true"]):hover::before { background: var(--latar-aplikasi); }
+  .petak:not(:disabled):hover { z-index: 2; }
+}
+.kolom-tren:focus-visible .balon, .petak:focus-visible .balon { visibility: visible; }
+
+/* Cuplikan di Beranda */
+.mini-tren { flex: none; display: flex; align-items: flex-end; gap: 3px; height: 40px; }
+.mini-tren > span { display: flex; align-items: flex-end; width: 8px; height: 100%; }
+.mini-tren .tumpukan { width: 8px; gap: 1px; border-radius: 2px 2px 0 0; }
+.mini-tren .tumpukan i { min-height: 1px; }
+
+main[data-anim] .tumpukan { transform-origin: 50% 100%; animation: bp-tumbuh .5s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 35ms); }
+main[data-anim] .area-tren svg { animation: bp-bentang .7s cubic-bezier(.4, 0, .2, 1) .1s backwards; }
+@keyframes bp-bentang { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+@media (max-width: 599.98px) { .nama-bulan.jarang { visibility: hidden; } }
+@media (max-width: 339.98px) {
+  .bidang-tren { --sumbu: 36px; }
+  .kisi-petak { gap: 3px; }
+  .r-12 .tumpukan { width: 11px; }
+}
+@media (max-width: 379.98px) { .kunci-kalender { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 960px) {
+  .bidang-tren { --tinggi: 180px; }
+  .petak { min-height: 44px; }
+  .halaman-tren > .segmen { width: calc(50% - 8px); }
+}
+/* Mode kontras tinggi Windows menghapus warna latar, padahal di sini warnanya adalah isinya. */
+@media (forced-colors: active) { .tumpukan i, .petak, .kunci-tren i, .kunci-kalender i, .penunjuk, .penunjuk i { forced-color-adjust: none; } }
 
 /* ---------------- Pembuka (hanya saat pertama kali dibuka) ----------------
    Logo Hilal Alokasi tersusun dari empat pos: 70% kebutuhan, 15% dana darurat,
