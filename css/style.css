@@ -1374,7 +1374,7 @@ dialog.lembar { overscroll-behavior: contain; }
 .bidang-tren { --sumbu: 40px; --tinggi: 148px; position: relative; padding: 8px 0 0 var(--sumbu); }
 .garis-tren, .area-tren { position: absolute; top: 8px; right: 0; height: var(--tinggi); pointer-events: none; }
 .garis-tren { left: 0; }
-.area-tren { left: var(--sumbu); }
+.area-tren { left: var(--sumbu); z-index: 1; }
 .garis-tren span { position: absolute; left: 0; right: 0; }
 .garis-tren span::after { content: ''; position: absolute; left: var(--sumbu); right: 0; bottom: 0; border-bottom: 1px solid var(--tren-bantu); }
 .garis-tren .nol::after { border-color: var(--garis); }
@@ -1393,7 +1393,6 @@ dialog.lembar { overscroll-behavior: contain; }
 .ruang-kolom { display: flex; align-items: flex-end; height: var(--tinggi); }
 .nama-bulan { min-height: 28px; padding: 6px 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; text-align: center; }
 .nama-bulan small { display: block; font-size: 11px; line-height: 13px; font-weight: 400; }
-.kosong-tren { opacity: .7; }
 .kolom-tren[aria-pressed="true"] .nama-bulan, .kolom-tren.aktif .nama-bulan { color: var(--primer-700); font-weight: 700; }
 .tumpukan { display: flex; flex-direction: column; gap: 2px; width: 24px; min-height: 3px; border-radius: 4px 4px 0 0; overflow: hidden; }
 .r-12 .tumpukan { width: 14px; }
@@ -1457,7 +1456,7 @@ dialog.lembar { overscroll-behavior: contain; }
 .balon.kanan { left: auto; right: 0; transform: none; }
 @media (hover: hover) {
   .kolom-tren[data-aksi]:hover .balon, .petak:hover .balon { visibility: visible; }
-  .kolom-tren[data-aksi]:not([aria-pressed="true"]):hover::before { background: var(--latar-aplikasi); }
+  .kolom-tren[data-aksi]:not([aria-pressed="true"]):hover::before { background: var(--primer-50); opacity: .6; }
   .petak:not(:disabled):hover { z-index: 2; }
 }
 .kolom-tren:focus-visible .balon, .petak:focus-visible .balon { visibility: visible; }
@@ -1473,6 +1472,7 @@ main[data-anim] .area-tren svg { animation: bp-bentang .7s cubic-bezier(.4, 0, .
 @keyframes bp-bentang { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 
 @media (max-width: 599.98px) { .nama-bulan.jarang { visibility: hidden; } }
+@media (min-width: 600px) { .nama-bulan .tahun-hp { display: none; } }
 @media (max-width: 339.98px) {
   .bidang-tren { --sumbu: 36px; }
   .kisi-petak { gap: 3px; }

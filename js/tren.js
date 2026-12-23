@@ -47,12 +47,15 @@
   function persen(n, skala) { return (n / (skala.maks - skala.min) * 100).toFixed(2) + '%'; }
 
   // Nama bulan di bawah grafik. Tahunnya ikut tertulis bila rentangnya melewati pergantian tahun.
-  // Pada 12 bulan di HP, sebagian nama disembunyikan supaya tidak berdempetan. Bulan yang dipilih selalu tampil.
+  // Pada 12 bulan di HP, sebagian nama disembunyikan supaya tidak berdempetan. Bulan yang dipilih selalu tampil,
+  // dan tahun yang ikut tersembunyi pindah ke bulan di sebelahnya (.tahun-hp).
   function labelBulan(o, i) {
-    var x = o.tren[i], beda = o.tren[0].bulan.slice(0, 4) !== o.bIni.slice(0, 4);
-    var jarang = o.rentang === 12 && i % 2 !== o.tren.indexOf(o.x) % 2;
-    var tahun = beda && (i === 0 || x.bulan.slice(5) === '01') ? '<small>' + x.bulan.slice(0, 4) + '</small>' : '';
-    return '<span class="nama-bulan' + (jarang ? ' jarang' : '') + '">' + pendek(x.bulan) + tahun + '</span>';
+    var beda = o.tren[0].bulan.slice(0, 4) !== o.bIni.slice(0, 4);
+    function jarang(j) { return o.rentang === 12 && j % 2 !== o.tren.indexOf(o.x) % 2; }
+    function berganti(j) { return beda && j >= 0 && (j === 0 || o.tren[j].bulan.slice(5) === '01'); }
+    var tahun = o.tren[i].bulan.slice(0, 4);
+    return '<span class="nama-bulan' + (jarang(i) ? ' jarang' : '') + '">' + pendek(o.tren[i].bulan) +
+      (berganti(i) ? '<small>' + tahun + '</small>' : berganti(i - 1) && jarang(i - 1) ? '<small class="tahun-hp">' + tahun + '</small>' : '') + '</span>';
   }
 
   // Isi satu kolom dari atas ke bawah. Tingginya sama dengan pemasukan, atau pengeluaran bila melebihi pemasukan.
@@ -108,7 +111,7 @@
     var adaSisih = o.tren.some(function (t) { return t.sisih || t.ambil; });
     var kolom = o.tren.map(function (t, i) {
       var label = labelBulan(o, i), pilih = t === x;
-      if (!t.ada) return '<span class="kolom-tren kosong-tren"><span class="ruang-kolom"></span>' + label + '</span>';
+      if (!t.ada) return '<span class="kolom-tren"><span class="ruang-kolom"></span>' + label + '</span>';
       return '<button type="button" class="kolom-tren" data-aksi="tren-bulan" data-bulan="' + t.bulan + '" data-kontrol="bulan-' + t.bulan + '" aria-pressed="' + pilih + '"' + (pilih ? '' : ' tabindex="-1"') +
         ' aria-label="' + labelKolom(t) + '"><span class="ruang-kolom">' + tumpukan(t, persen(Math.max(t.masuk, t.keluar), skala), i) + '</span>' + label +
         balon(namaBulan(t.bulan) + ': ' + (t.masuk ? 'sisa ' + rp(t.sisa) : 'pengeluaran ' + rp(t.keluar)), i, o.rentang) + '</button>';
@@ -242,7 +245,8 @@
       if (!harian[t]) kosong++;
       else if (!besar || harian[t] > harian[besar]) besar = t;
     }
-    var fokus = o.hari || besar || (b === o.bIni ? o.kini : b + '-01');
+    // Perhentian tombol Tab di kisi ini. Harinya harus yang bisa diketuk.
+    var fokus = o.hari || besar || (b === o.bIni ? o.kini : o.tanggalAwal > b + '-01' ? o.tanggalAwal : b + '-01');
     for (i = 1; i <= n; i++) {
       t = H.tanggalDalamBulan(b, i);
       var v = harian[t] || 0, luar = t > o.kini || t < o.tanggalAwal; // belum terjadi, atau sebelum catatan pertama
@@ -270,7 +274,7 @@
     var ada = o.tren.filter(function (t) { return t.ada; }).reverse(), sisih = ada.some(function (t) { return t.sisih || t.ambil; });
     var kepala = ['Bulan', 'Pemasukan', 'Pengeluaran'].concat(sisih ? ['Disisihkan'] : [], ['Sisa di buku kas', 'Total dompet']);
     return '<details class="rinci" id="tabelTren"><summary>' + ikon('dokumen', 20) + '<span>Lihat angkanya</span>' + ikon('bawah', 18) + '</summary>' +
-      '<div class="gulir-tabel" tabindex="0" role="region" aria-label="Tabel angka tren, bisa digeser ke samping" data-tanpa-geser><table class="tabel"><caption class="sr">Angka tren ' + o.rentang + ' bulan, terbaru di atas</caption>' +
+      '<div class="gulir-tabel" tabindex="0" role="region" aria-label="Tabel angka tren, bisa digeser ke samping"><table class="tabel"><caption class="sr">Angka tren ' + o.rentang + ' bulan, terbaru di atas</caption>' +
       '<thead><tr>' + kepala.map(function (k) { return '<th scope="col">' + k + '</th>'; }).join('') + '</tr></thead><tbody>' + ada.map(function (t) {
         return '<tr><th scope="row">' + pendek(t.bulan) + ' ' + t.bulan.slice(0, 4) + '</th>' +
           [t.masuk, t.keluar].concat(sisih ? [t.sisih - t.ambil] : [], [t.sisaBk, t.total]).map(function (v) { return '<td' + (v < 0 ? ' class="merah"' : '') + '>' + H.formatAngka(v) + '</td>'; }).join('') + '</tr>';
@@ -297,8 +301,8 @@
     if (RENTANG.indexOf(rentang) < 0) rentang = Math.max(ada.length <= 3 ? 3 : 6, RENTANG.filter(function (r) { return r >= umur; })[0]);
     if (umur > rentang) bulan = bIni;
     var tren = semua.slice(-rentang), x = tren.filter(function (t) { return t.bulan === bulan; })[0];
-    var hari = H.validISO(q.hari) && q.hari.slice(0, 7) === bulan && q.hari <= kini ? q.hari : '';
     var tanggalAwal = tanggalPertama(d);
+    var hari = H.validISO(q.hari) && q.hari.slice(0, 7) === bulan && q.hari <= kini && q.hari >= tanggalAwal ? q.hari : '';
     var o = {
       d: d, tren: tren, x: x, rentang: rentang, hari: hari, kini: kini, bIni: bIni, trx: BP.trxBukuKas(), adaLuar: rw.jumlahLuar > 0 || rw.luar !== 0,
       awal: tanggalAwal.slice(0, 7), tanggalAwal: tanggalAwal, sebagian: bulan === bIni && Number(kini.slice(8)) < H.jumlahHariBulan(bIni)

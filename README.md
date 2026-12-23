@@ -1,6 +1,6 @@
 # Budget+ · aplikasi web
 
-Prototipe aplikasi pencatat keuangan pribadi berbasis syariah. Isinya sama dengan prototipe Figma bagian A sampai F: catat transaksi, Auto Catat, arus kas, alokasi 70/15/10/5, dana darurat, zakat (penghasilan, simpanan, fitrah), simulasi pensiun, split bill, Academy berbentuk kartu cerita, serta dompet dan tujuan tabungan.
+Prototipe aplikasi pencatat keuangan pribadi berbasis syariah. Isinya sama dengan prototipe Figma bagian A sampai F: catat transaksi, Auto Catat, arus kas, alokasi 70/15/10/5, dana darurat, zakat (penghasilan, simpanan, fitrah), simulasi pensiun, split bill, Academy berbentuk kartu cerita, serta dompet dan tujuan tabungan. Halaman Tren keuangan hanya ada di aplikasi web ini.
 
 Budget+ tidak memegang dana, tidak terhubung ke bank atau e-wallet, dan tidak menyarankan produk investasi. Saldo dompet diisi dan disesuaikan sendiri oleh pengguna.
 
@@ -65,6 +65,9 @@ Setelah terbuka di Chrome HP, pilih menu ⋮ lalu *Tambahkan ke layar utama*. Bu
 - **Dompet.** Buat dompet sebanyak yang dibutuhkan (tunai, rekening, e-wallet, tabungan), masing-masing dengan ikon dan warna. Sakelar *Hitung di buku kas* menentukan apakah saldonya ikut saldo Beranda, Ringkasan, dan jatah robo budgeting. Dompet di luar buku kas (garis putus-putus) cocok untuk tabungan tujuan, dana darurat, investasi, atau uang usaha, dan tetap dihitung untuk zakat maal.
 - **Pindah.** Uang yang berpindah antardompet dicatat lewat *Pindah*, bukan sebagai pemasukan atau pengeluaran. Pindah ke dompet di luar buku kas tercatat sebagai *disisihkan*; pindah balik tercatat sebagai *diambil dari tabungan*. Bila saldo berbeda dengan rekening aslinya, pakai *Sesuaikan saldo* di detail dompet.
 - **Tujuan.** Buat tujuan (misalnya motor atau liburan) lalu hitung dari setoran per bulan atau dari tanggal tercapai. Budget+ mengecek setorannya terhadap ruang menabung (jatah kebutuhan 70% dikurangi rata-rata pengeluaran dan setoran tujuan lain). Saldo dompet tujuannya menjadi progres.
+- **Tren keuangan.** Buka dari kartu *Tren keuangan* di Beranda, *Lihat trennya* di Ringkasan, atau Lainnya. Isinya sisa pemasukan selama 3, 6, atau 12 bulan, arahnya, total semua dompet, dan kalender pengeluaran. Ketuk satu bulan atau satu tanggal untuk melihat rinciannya. Semuanya dihitung dari catatan yang sudah ada:
+  - Bulan yang masih berjalan dibandingkan dengan bulan sebelumnya sampai tanggal yang sama.
+  - Arahnya hanya memakai bulan yang sudah selesai dan muncul setelah ada tiga bulan penuh.
 - **Arsip dan hapus.** Dompet bisa diarsipkan kapan saja (saldo tetap dihitung di total) dan dihapus bila saldonya Rp0. Tujuan bisa diubah, ditandai tercapai, atau dibatalkan lewat menu titik tiga.
 - **Pembaruan dari versi lama.** Catatan yang dibuat sebelum ada fitur dompet otomatis masuk ke dompet *Tunai*, dengan saldo yang sama.
 - **Coba dulu.** Di layar profil awal ada tombol *Coba dulu dengan data contoh* berisi catatan setahun milik Rafa, lengkap dengan dompet dan tujuannya. Pemasukan dan pengeluarannya berbeda tiap bulan: pindah kerja, kerja lepas, THR dan Lebaran, biaya kuliah, dan kurban. Hapus kapan saja lewat Beranda, atau pilih *Muat ulang data contoh* di Pengaturan supaya tanggalnya mengikuti hari ini.
@@ -101,9 +104,10 @@ js/pemilih.js         lembar pilihan kategori, tanggal, dan bulan
 js/halaman-1.js       layar A dan B (onboarding, Beranda, Catat, Riwayat, Pengaturan)
 js/halaman-2.js       layar C, D, E (Budget, Zakat, Pensiun, Academy, Split bill)
 js/dompet.js          layar F (Dompet, Pindah, Tujuan, kelola dompet dan tujuan)
+js/tren.js            halaman Tren keuangan (grafik dan kalender pengeluaran)
 fonts/                Plus Jakarta Sans (lisensi OFL)
 ikon/                 logo Hilal Alokasi dan ikon aplikasi (satu gambar untuk semua tempat)
-uji/uji-hitung.js     113 uji rumus
+uji/uji-hitung.js     147 uji rumus
 ```
 
 ## Mengubah angka acuan
