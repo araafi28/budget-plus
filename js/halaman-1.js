@@ -31,6 +31,7 @@
     if (g) g.textContent = pesan || '';
     f.querySelectorAll('[aria-invalid="true"]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
     if (el) {
+      void f.offsetWidth; // supaya kartu nominal bergoyang lagi pada ketukan Simpan berikutnya
       el.setAttribute('aria-invalid', 'true');
       try { el.focus(); } catch (e) { /* abaikan */ }
     }
@@ -583,6 +584,10 @@
     // Di HP, papan angka Budget+ menggantikan keyboard bawaan agar tidak menutupi layar.
     if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) inp.setAttribute('inputmode', 'none');
     pasangTekanLama(main);
+    // Pesan galat menempati tulisan "Nominal", jadi langsung hilang begitu isiannya diperbaiki.
+    function bersihkanGalat() { var g = document.getElementById('galatCatat'); if (g && g.textContent) galat(inp.form, ''); }
+    inp.form.addEventListener('input', bersihkanGalat);
+    inp.form.addEventListener('change', bersihkanGalat);
     // Tombol papan angka tidak mengambil fokus, jadi Enter tetap menyimpan dan ketikan tetap masuk ke nominal.
     var papan = main.querySelector('.papan-angka');
     if (papan) papan.addEventListener('mousedown', function (e) { e.preventDefault(); });
@@ -625,12 +630,12 @@
     var opsiJenis = [['keluar', 'Pengeluaran'], ['masuk', 'Pemasukan']];
     if (!t) opsiJenis.push(['pindah', 'Pindah']);
 
-    var html = '<form class="form-catat" data-form="catat" novalidate>' + (t ? '<input type="hidden" name="idTrx" value="' + esc(t.id) + '">' : '') +
+    var html = '<form class="form-catat' + (t ? ' ubah' : '') + '" data-form="catat" novalidate>' + (t ? '<input type="hidden" name="idTrx" value="' + esc(t.id) + '">' : '') +
       (anak ? '<input type="hidden" name="asalDompet" value="' + esc(wAsal.id) + '">' : '') +
-      '<div class="kiri tumpuk-16">' +
+      '<div class="layar-catat"><div class="kiri tumpuk-16">' +
         '<div class="segmen" role="radiogroup" aria-label="Jenis transaksi">' + ui.radioSegmen('jenis', opsiJenis, jenis, 'jenis-catat') + '</div>' +
         '<div class="kartu-nominal"><span class="ikon-kotak" id="ikonNominal" aria-hidden="true">' + ikon(BP.ikonKategori(katAwal, jenis), 24) + '</span>' +
-          '<div class="isi-nominal"><label for="nominal">Nominal</label><div class="baris-nominal"><b aria-hidden="true">Rp</b>' +
+          '<div class="isi-nominal"><label for="nominal">Nominal</label><p class="galat" id="galatCatat" role="alert"></p><div class="baris-nominal"><b aria-hidden="true">Rp</b>' +
           '<input class="input-nominal" id="nominal" name="nominal" data-uang inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="0" value="' + (nominal ? H.formatAngka(nominal) : '') + '" aria-describedby="galatCatat"></div></div></div>' +
         '<fieldset><legend>Kategori</legend><div class="kisi-kategori" id="kisiKategori">' + ubinKategori(jenis, katAwal) + '</div></fieldset>' +
         '<div class="baris-kecil">' +
@@ -639,9 +644,9 @@
         '</div>' +
         ui.pilihDompet({ nama: 'dompet', label: labelDompet(jenis), terpilih: dompetId, bolehDihapus: !!t, ringkas: true }) + tautan +
       '</div>' +
-      '<div class="kanan-catat tumpuk">' + papanAngka() +
-        '<p class="galat" id="galatCatat" role="alert"></p>' +
-        '<button class="tombol tombol-primer tombol-penuh" type="submit">' + ikon('centang', 20) + (t ? 'Simpan perubahan' : 'Simpan') + '</button>' +
+      '<div class="dok-catat tumpuk">' + papanAngka() +
+        '<button class="tombol tombol-primer tombol-penuh" type="submit">' + ikon('centang', 20) + (t ? 'Simpan perubahan' : 'Simpan') + '</button></div></div>' +
+      '<div class="bawah-catat tumpuk">' +
         (t ? '<button class="tombol tombol-bahaya tombol-penuh" type="button" data-aksi="hapus-trx" data-id="' + esc(t.id) + '">' + ikon('sampah', 18) + 'Hapus transaksi</button>'
           : (dr ? '<button type="button" class="tautan kecil" data-aksi="kosongkan-catat" style="align-self:center">Kosongkan isian</button>' : '') +
             (anak ? '' : '<a class="tautan kecil" href="#/auto-catat/jadwal" style="align-self:center">Transaksi rutin? Jadwalkan lewat Auto Catat</a>')) +
@@ -725,10 +730,7 @@
       digit = digit + k;
     }
     inp.value = digit ? H.formatAngka(H.parseAngka(digit)) : '';
-    inp.removeAttribute('aria-invalid');
-    var g = document.getElementById('galatCatat');
-    if (g) g.textContent = '';
-    // Beri tahu halaman (misalnya Pindah menghitung ulang saldo) dan simpan draf.
+    // Beri tahu halaman (misalnya Pindah menghitung ulang saldo), hapus pesan galat, dan simpan draf.
     inp.dispatchEvent(new Event('input', { bubbles: true }));
     simpanDraf();
   };

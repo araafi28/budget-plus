@@ -539,16 +539,20 @@ legend { padding: 0; font-size: 12px; line-height: 16px; font-weight: 600; color
 .kartu-nominal .isi-nominal { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; }
 .kartu-nominal label { font-size: 12px; line-height: 16px; color: var(--teks-sekunder); text-align: right; }
 .baris-nominal { display: flex; align-items: baseline; justify-content: flex-end; gap: 4px; width: 100%; container-type: inline-size; }
-.baris-nominal b { font-size: 22px; font-weight: 800; color: var(--teks-sekunder); }
+.baris-nominal b { font-size: 22px; line-height: 1; font-weight: 800; color: var(--teks-sekunder); }
 .input-nominal {
-  width: 100%; min-width: 0; border: 0; background: transparent; outline: none; text-align: right;
+  width: 100%; min-width: 0; height: 38px; border: 0; background: transparent; outline: none; text-align: right;
   font-size: 30px; line-height: 38px; font-weight: 800; letter-spacing: -.01em; color: var(--teks-utama);
   font-variant-numeric: tabular-nums; padding: 0; caret-color: var(--primer-600);
 }
 .input-nominal::placeholder { color: var(--teks-samar); opacity: .85; }
+/* Pesan galat menempati tulisan "Nominal", jadi papan angka dan tombol Simpan tidak bergeser saat pesannya muncul */
+.kartu-nominal .galat { font-size: 12px; line-height: 16px; text-align: right; }
+.isi-nominal:has(> .galat:not(:empty)) > label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.kartu-nominal:has([aria-invalid="true"]) { border-color: var(--merah-600); box-shadow: 0 0 0 3px var(--merah-100); animation: cerita-goyang .34s ease; }
 /* Hurufnya mengecil mengikuti banyaknya karakter (--n dari BP.ukurNominal), jadi 12 digit pun terbaca utuh di layar 320 px */
 @supports (width: 1cqi) {
-  .baris-nominal { --huruf: min(30px, calc((100cqi - 8px) / (var(--n, 1) * .57 + 1))); }
+  .baris-nominal { --huruf: min(var(--huruf-maks, 30px), calc((100cqi - 8px) / (var(--n, 1) * .57 + 1))); }
   .baris-nominal b { font-size: calc(var(--huruf) * .73); }
   .input-nominal { font-size: var(--huruf); }
 }
@@ -575,9 +579,10 @@ legend { padding: 0; font-size: 12px; line-height: 16px; font-weight: 600; color
 .papan-angka button:active { background: var(--primer-100); }
 
 @media (min-width: 960px) {
-  .form-catat { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px 24px; align-items: start; }
-  .form-catat .kiri { grid-column: 1; }
-  .form-catat .kanan-catat { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 80px; }
+  .form-catat { display: grid; grid-template: auto 1fr / minmax(0, 1fr) 340px; gap: 12px 24px; align-items: start; }
+  .layar-catat { display: contents; }
+  .form-catat .kiri { grid-column: 1; grid-row: 1 / span 2; }
+  .dok-catat, .bawah-catat { grid-column: 2; }
 }
 
 /* ---------------- Grafik ---------------- */
@@ -704,9 +709,6 @@ body.layar-penuh .samping, body.layar-penuh .nav-bawah { display: none; }
 .stepper button:active:not(:disabled), .bulat-cerita:active, .kartu-tautan:active { transform: scale(.96); }
 .papan-angka button { transition: background-color .12s ease, transform .1s ease; }
 .papan-angka button:active { transform: scale(.94); }
-/* HP: kolom isian dan papan angka diberi jarak, papan angka dipadatkan di layar pendek */
-@media (max-width: 959.98px) { .form-catat { display: flex; flex-direction: column; gap: 16px; } }
-@media (max-width: 959.98px) and (max-height: 760px) { .papan-angka button { min-height: 46px; } .papan-angka { gap: 6px; } }
 /* "Rp" menempel pada angka (browser yang mendukung field-sizing) */
 @supports (field-sizing: content) {
   .input-nominal { field-sizing: content; width: auto; max-width: 100%; min-width: 1ch; }
@@ -1203,10 +1205,6 @@ button.judul-kalender:hover { background: var(--primer-50); }
 .tombol-ikon.tombol-tukar:hover { background: var(--primer-200); }
 .info-pindah { margin-top: 10px; }
 .info-pindah:empty { display: none; }
-@media (max-width: 959.98px) {
-  .form-catat { gap: 12px; }
-  .form-catat > .kiri, .form-catat > .kanan-catat { gap: 12px; }
-}
 
 /* Daftar dan detail dompet */
 .baris-dompet {
@@ -1335,32 +1333,79 @@ dialog.lembar { overscroll-behavior: contain; }
   .aksi-dua .tombol { padding-left: 6px; padding-right: 6px; gap: 4px; font-size: 13px; }
   .kisi-2 .angka { font-size: 13px; }
   .pil { padding-left: 8px; padding-right: 8px; }
-  .kanan-catat > .papan-angka ~ [type="submit"] { font-size: 12.5px; }
 }
-/* HP: papan angka dipadatkan seperti F-06 supaya tombol Simpan tetap terlihat setelah ada pilihan dompet */
-@media (max-width: 959.98px) and (max-height: 899.98px) { .papan-angka { gap: 6px; } .papan-angka button { min-height: 42px; } }
-/* HP pendek: tombol Simpan berdiri di samping papan angka, jadi nominal, kategori, dan Simpan terlihat tanpa menggulir */
-@media (max-width: 959.98px) and (max-height: 839.98px) {
-  .kanan-catat:has(> .papan-angka) { display: grid; grid-template-columns: minmax(0, 3.2fr) minmax(76px, 1fr); gap: 0 6px; }
-  .kanan-catat > .papan-angka { grid-column: 1; }
-  .kanan-catat > .papan-angka ~ * { grid-column: 1 / -1; margin-top: 12px; }
-  /* Pesan galat di atas papan angka supaya tidak tertutup navigasi */
-  .kanan-catat > .papan-angka ~ .galat { order: -1; margin: 0 0 8px; }
-  .kanan-catat > .papan-angka ~ [type="submit"] { grid-column: 2; margin: 0; padding: 8px 2px; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px; }
-  .kanan-catat > .papan-angka ~ .tautan { justify-self: center; }
+
+/* ---------------- Catat dan Pindah di HP ----------------
+   Papan angka dan tombol Simpan (dok-catat) selalu di bawah, tepat di atas menu. Tombol angkanya meninggi mengisi ruang yang
+   tersisa. Makin pendek layarnya, makin rapat isinya, supaya semuanya terlihat tanpa menggulir. Bila tetap tidak muat,
+   isian di atasnya yang bergulir di balik papan angka. */
+@media (max-width: 959.98px) {
+  body { --menu: calc(var(--tinggi-nav) + 1px); }
+  body.tanpa-nav { --menu: 0px; }
+  main:has(> .form-catat), body.tanpa-nav main:has(> .form-catat) { padding-bottom: calc(var(--menu) + env(safe-area-inset-bottom)); }
+  .form-catat { --jarak: 12px; --sela: 8px; --tuts: 52px; --atas: 8px; --bawah: 28px; margin-top: calc(var(--atas) - 8px); }
+  .layar-catat, .form-catat .kiri, .dok-catat { display: flex; flex-direction: column; gap: var(--jarak); }
+  .dok-catat { flex: 1 0 auto; justify-content: flex-end; padding-bottom: var(--jarak); }
+  .form-catat .papan-angka { flex: 1 0 auto; gap: var(--sela); grid-auto-rows: minmax(var(--tuts), 1fr); max-height: calc(4 * 72px + 3 * var(--sela)); }
+  .form-catat .papan-angka button { min-height: 0; }
+  .bawah-catat { padding-bottom: calc(2 * var(--jarak)); }
+  .bawah-catat:empty { display: none; }
 }
-@media (max-width: 959.98px) and (max-height: 783.98px) {
-  .form-catat, .form-catat > .kiri { gap: 10px; }
+@media (max-width: 959.98px) and (min-height: 560px) {
+  .dok-catat { position: sticky; z-index: 2; bottom: calc(var(--menu) + env(safe-area-inset-bottom)); margin: 0 -16px; padding: 0 16px var(--jarak); background: var(--latar-aplikasi); }
+  .dok-catat::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--jarak); background: linear-gradient(to top, var(--latar-aplikasi), transparent); pointer-events: none; }
+}
+@media (max-width: 959.98px) and (max-height: 959.98px) {
+  .form-catat { --sela: 6px; --tuts: 42px; }
+  body.tanpa-nav .form-catat { --bawah: 0px; }
+  body.tanpa-nav .form-catat.ubah { --bawah: calc(48px + 2 * var(--jarak)); }
+  .layar-catat { min-height: calc(100svh - 56px - var(--atas) - var(--menu) - var(--bawah) - env(safe-area-inset-bottom)); }
+}
+@media (max-width: 959.98px) and (max-height: 879.98px) {
+  .form-catat { --jarak: 10px; --bawah: 0px; }
   .form-catat .kartu-nominal { padding-top: 9px; padding-bottom: 9px; }
   .form-catat legend { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .form-catat .kisi-kategori { row-gap: 8px; }
-  .papan-angka button { min-height: 40px; }
   .dua-dompet { padding: 2px 14px 10px; }
   .dua-dompet .pilih-dompet { padding-top: 8px; padding-bottom: 8px; }
   .dua-dompet .pilih-dompet.luar { padding-top: 6.5px; padding-bottom: 6.5px; }
   .pemisah-tukar { height: 24px; }
   .info-pindah { margin-top: 6px; }
   .info-pindah .kotak-info { padding: 8px 10px; font-size: 12px; line-height: 17px; }
+}
+@media (max-width: 959.98px) and (max-height: 794.98px) {
+  .form-catat { --jarak: 8px; --tuts: 40px; --atas: 4px; }
+  .form-catat .kartu-nominal { --huruf-maks: 26px; padding-top: 6px; padding-bottom: 6px; }
+  .form-catat .kartu-nominal label, .form-catat .kartu-nominal .galat { line-height: 14px; }
+  .form-catat .input-nominal { height: 32px; line-height: 32px; }
+  .form-catat .kisi-kategori { row-gap: 4px; }
+  .form-catat .ubin-kategori { gap: 4px; padding: 1px 2px; }
+  .form-catat .ubin-kategori .ikon-kotak { width: 40px; height: 40px; border-radius: 13px; }
+  .dua-dompet { padding-bottom: 8px; }
+  .dua-dompet .pilih-dompet { padding-top: 5px; padding-bottom: 5px; }
+  .dua-dompet .pilih-dompet.luar { padding-top: 4.5px; padding-bottom: 4.5px; }
+  .info-pindah .kotak-info { padding-top: 6px; padding-bottom: 6px; }
+}
+@media (max-width: 959.98px) and (max-height: 738.98px) {
+  .form-catat { --jarak: 6px; --sela: 5px; }
+  .form-catat .segmen { padding: 2px; }
+  .form-catat .kartu-nominal { padding-top: 4px; padding-bottom: 4px; }
+  .form-catat .kisi-kategori { row-gap: 2px; }
+  .form-catat .ubin-kategori { gap: 3px; line-height: 15px; }
+  .form-catat .ubin-kategori .ikon-kotak { width: 36px; height: 36px; border-radius: 12px; }
+  .form-catat .pilih.ringkas, .form-catat .kolom-ikon .isian { min-height: 40px; }
+  .form-catat .kolom-ikon .isian { padding-top: 8px; padding-bottom: 8px; }
+  .form-catat .pilih-dompet.ringkas { padding-top: 4px; padding-bottom: 4px; }
+  .dua-dompet { padding-bottom: 6px; }
+  .dua-dompet .pilih-dompet, .dua-dompet .pilih-dompet.luar { padding-top: 3px; padding-bottom: 3px; }
+  .dua-dompet .isi-dompet { min-height: 36px; }
+  .dua-dompet .ikon-dompet { width: 32px; height: 32px; }
+  .dua-dompet .teks { gap: 0; }
+  .pemisah-tukar { height: 20px; }
+  .tombol-ikon.tombol-tukar { width: 36px; height: 36px; }
+  .tombol-tukar::after { content: ''; position: absolute; inset: -4px; } /* daerah sentuhnya tetap 44 px */
+  .info-pindah { margin-top: 4px; }
+  .info-pindah .kotak-info { padding-top: 5px; padding-bottom: 5px; line-height: 16px; }
 }
 
 /* ---------------- Tren keuangan ----------------

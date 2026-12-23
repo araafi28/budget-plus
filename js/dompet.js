@@ -594,15 +594,15 @@
     var saldo = BP.saldoDompet();
     var gLabel = g && g.dompetId === ke ? g : BP.tujuanDompet(ke);
     var hilang = p ? dompetHilang(p) : null, wLain = hilang && BP.cariDompet(hilang.id === p.dari ? p.ke : p.dari);
-    o.html = '<form class="form-catat" data-form="pindah" novalidate>' +
+    o.html = '<form class="form-catat' + (p && !hilang ? ' ubah' : '') + '" data-form="pindah" novalidate>' +
       (p ? '<input type="hidden" name="idPindah" value="' + esc(p.id) + '">' : '') +
       (g ? '<input type="hidden" name="tujuanId" value="' + esc(g.id) + '">' : '') +
       '<input type="hidden" name="asal" value="' + (modeTab ? 'tab' : 'konteks') + '"><input type="hidden" name="kembali" value="' + esc(kembali) + '">' +
-      '<div class="kiri tumpuk-16">' + segmen +
+      '<div class="layar-catat"><div class="kiri tumpuk-16">' + segmen +
         (hilang ? ui.kotakInfo(esc(hilang.nama) + ' sudah dihapus, jadi nominal dan dompet di catatan ini dikunci supaya total uangmu tidak berubah. Tanggal dan catatannya masih bisa diubah.' +
           (wLain && !wLain.dihapus ? ' Kalau saldo ' + esc(wLain.nama) + ' tidak cocok, pakai <a href="#/dompet/sesuaikan?id=' + enc(wLain.id) + '">Sesuaikan saldo</a>.' : ''), 'emas', 'info') : '') +
         '<div class="kartu-nominal"><span class="ikon-kotak" aria-hidden="true">' + ikon(gLabel ? 'bendera' : 'pindah', 24) + '</span>' +
-          '<div class="isi-nominal"><label for="nominal" id="labelNominal">' + esc(labelNominalPindah(dari, ke, gLabel)) + '</label><div class="baris-nominal"><b aria-hidden="true">Rp</b>' +
+          '<div class="isi-nominal"><label for="nominal" id="labelNominal">' + esc(labelNominalPindah(dari, ke, gLabel)) + '</label><p class="galat" id="galatCatat" role="alert"></p><div class="baris-nominal"><b aria-hidden="true">Rp</b>' +
           '<input class="input-nominal" id="nominal" name="nominal" data-uang inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="0" value="' + (nominal ? H.formatAngka(nominal) : '') + '" aria-describedby="galatCatat" data-ubah="pindah"' + (hilang ? ' readonly' : '') + '></div></div></div>' +
         '<div class="dua-dompet">' + ui.pilihDompet({ nama: 'dari', label: 'Dari', terpilih: dari, ganti: 'pindah', saldo: saldo, bolehDihapus: !!p }) +
           '<div class="pemisah-tukar"><button type="button" class="tombol-ikon tombol-tukar" data-aksi="tukar-dompet" aria-label="Tukar dompet asal dan tujuan">' + ikon('tukar', 20) + '</button></div>' +
@@ -612,11 +612,10 @@
           ui.isianTanggal({ label: 'Tanggal', nama: 'tanggal', nilai: tanggal, ringkas: true }) +
           '<label class="kolom-ikon">' + ikon('pensil', 18) + '<span class="sr">Catatan</span><input class="isian" name="catatan" maxlength="120" placeholder="Catatan (opsional)" value="' + esc(catatan) + '" enterkeyhint="done"></label>' +
         '</div></div>' +
-      '<div class="kanan-catat tumpuk">' + (hilang ? '' : BP.papanAngka()) +
-        '<p class="galat" id="galatCatat" role="alert"></p>' +
-        '<button class="tombol tombol-primer tombol-penuh" type="submit">' + ikon('centang', 20) + (p ? 'Simpan perubahan' : 'Simpan') + '</button>' +
-        (p && !hilang ? '<button class="tombol tombol-bahaya tombol-penuh" type="button" data-aksi="hapus-pindah"' + atrId(p.id) + '>' + ikon('sampah', 18) + 'Hapus catatan pindah</button>' : '') +
-      '</div></form>';
+      '<div class="dok-catat tumpuk">' + (hilang ? '' : BP.papanAngka()) +
+        '<button class="tombol tombol-primer tombol-penuh" type="submit">' + ikon('centang', 20) + (p ? 'Simpan perubahan' : 'Simpan') + '</button></div></div>' +
+      (p && !hilang ? '<div class="bawah-catat"><button class="tombol tombol-bahaya tombol-penuh" type="button" data-aksi="hapus-pindah"' + atrId(p.id) + '>' + ikon('sampah', 18) + 'Hapus catatan pindah</button></div>' : '') +
+      '</form>';
     o.setelah = function (main) {
       var inp = BP.pasangPapan(main);
       if (inp && !p) { try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); } }
